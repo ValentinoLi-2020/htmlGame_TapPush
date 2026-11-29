@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RefreshCw, RotateCw, Trophy } from 'lucide-react';
 import type { MatchResult, TempoSample } from '../game/types';
 
@@ -119,6 +119,13 @@ export function ResultsModal({
   onBackToTitle,
 }: ResultsModalProps) {
   const [flipped, setFlipped] = useState(false);
+  const [canRematch, setCanRematch] = useState(false);
+
+  // Brief lockout prevents accidental rematch from frantic taps right at 0.0s
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCanRematch(true), 850);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const winnerHeading =
     result.winner === 'top'
@@ -277,34 +284,47 @@ export function ResultsModal({
           ))}
         </div>
 
-        {/* Tempo Sparkline Graph */}
-        <TempoChart samples={result.tempoHistory} />
-
-        {/* Action Buttons */}
-        <div className="flex items-center gap-3 pt-1">
+        {/* Center-Positioned Action Controls (safe from top/bottom rapid tap zones) */}
+        <div
+          data-testid="results-actions"
+          className="flex items-center gap-3 py-1"
+        >
           <button
             type="button"
             data-start="true"
+            disabled={!canRematch}
             onClick={(e) => {
               e.currentTarget.blur();
               onPlayAgain();
             }}
-            className="flex-1 py-3 px-5 rounded-xl bg-white hover:bg-slate-100 active:scale-[0.99] text-[#0F1115] font-bold text-base inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
+            className={`flex-1 py-3 px-5 rounded-xl font-bold text-base inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap ${
+              canRematch
+                ? 'bg-white hover:bg-slate-100 active:scale-[0.99] text-[#0F1115] cursor-pointer'
+                : 'bg-slate-700 text-slate-300 cursor-not-allowed'
+            }`}
           >
             <RefreshCw className="w-4 h-4" />
-            <span>再戰一局</span>
+            <span>{canRematch ? '再戰一局' : '結算完成…'}</span>
           </button>
           <button
             type="button"
+            disabled={!canRematch}
             onClick={(e) => {
               e.currentTarget.blur();
               onBackToTitle();
             }}
-            className="py-3 px-4 rounded-xl bg-[#1F2430] hover:bg-[#2A3040] border border-white/12 text-slate-200 font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap"
+            className={`py-3 px-4 rounded-xl border border-white/12 font-semibold text-sm transition-colors whitespace-nowrap ${
+              canRematch
+                ? 'bg-[#1F2430] hover:bg-[#2A3040] text-slate-200 cursor-pointer'
+                : 'bg-[#171B24] text-slate-500 cursor-not-allowed'
+            }`}
           >
             調整設定
           </button>
         </div>
+
+        {/* Tempo Sparkline Graph (positioned below actions in the lower safe region) */}
+        <TempoChart samples={result.tempoHistory} />
       </div>
     </div>
   );

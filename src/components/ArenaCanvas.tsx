@@ -150,7 +150,7 @@ export function ArenaCanvas({ sharedRef }: ArenaCanvasProps) {
         const py = ev.yNorm * height;
         spawnRing(px, py, ev.player, Boolean(ev.blocked));
         if (!ev.blocked) {
-          spawnClashSparks(clashY, ev.player, 6);
+          spawnClashSparks(clashY, ev.player, 9);
         }
       }
 
@@ -158,25 +158,25 @@ export function ArenaCanvas({ sharedRef }: ArenaCanvasProps) {
       const topGrad = ctx.createLinearGradient(0, 0, 0, Math.max(1, clashY));
       topGrad.addColorStop(0, '#1B070D');
       topGrad.addColorStop(0.65, '#3A0A18');
-      topGrad.addColorStop(1, '#78102A');
+      topGrad.addColorStop(1, '#881337');
       ctx.fillStyle = topGrad;
       ctx.fillRect(0, 0, width, clashY);
 
       // 2. Paint Cobalt Bottom Territory (clashY -> height)
       const botGrad = ctx.createLinearGradient(0, clashY, 0, height);
-      botGrad.addColorStop(0, '#11306E');
+      botGrad.addColorStop(0, '#1D4ED8');
       botGrad.addColorStop(0.35, '#0B1D42');
       botGrad.addColorStop(1, '#070F22');
       ctx.fillStyle = botGrad;
       ctx.fillRect(0, clashY, width, height - clashY);
 
       // 3. Precision arena scale ticks along both outer vertical rails
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
       ctx.lineWidth = 1;
       const tickCount = 20;
       for (let i = 1; i < tickCount; i++) {
         const ty = (height * i) / tickCount;
-        const len = i === 10 ? 18 : i % 5 === 0 ? 12 : 6;
+        const len = i === 10 ? 20 : i % 5 === 0 ? 13 : 6;
         ctx.beginPath();
         ctx.moveTo(0, ty);
         ctx.lineTo(len, ty);
@@ -192,13 +192,13 @@ export function ArenaCanvas({ sharedRef }: ArenaCanvasProps) {
         ctx.save();
         ctx.setLineDash([8, 8]);
         ctx.lineWidth = 1.5;
-        ctx.strokeStyle = 'rgba(251, 113, 133, 0.32)';
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.36)';
         ctx.beginPath();
         ctx.moveTo(0, koTopY);
         ctx.lineTo(width, koTopY);
         ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(96, 165, 250, 0.32)';
+        ctx.strokeStyle = 'rgba(96, 165, 250, 0.36)';
         ctx.beginPath();
         ctx.moveTo(0, koBotY);
         ctx.lineTo(width, koBotY);
@@ -206,24 +206,55 @@ export function ArenaCanvas({ sharedRef }: ArenaCanvasProps) {
         ctx.restore();
       }
 
-      // 5. Dynamic Clash Frontline Beam
-      const beamHeight = 4;
-      const leadColor =
+      // 5. High-Visibility Dynamic Clash Laser Beam + Side Emitters
+      const outerAuraColor =
         state.displayPosition > 2
-          ? 'rgba(244, 63, 94, 0.88)'
+          ? 'rgba(244, 63, 94, 0.65)'
           : state.displayPosition < -2
-            ? 'rgba(59, 130, 246, 0.88)'
-            : 'rgba(248, 250, 252, 0.72)';
+            ? 'rgba(59, 130, 246, 0.65)'
+            : 'rgba(248, 250, 252, 0.45)';
+      const innerLaserColor =
+        state.displayPosition > 2
+          ? '#FB7185'
+          : state.displayPosition < -2
+            ? '#60A5FA'
+            : '#E2E8F0';
 
-      const bandGrad = ctx.createLinearGradient(0, clashY - 26, 0, clashY + 26);
-      bandGrad.addColorStop(0, 'rgba(0,0,0,0)');
-      bandGrad.addColorStop(0.5, leadColor);
-      bandGrad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = bandGrad;
-      ctx.fillRect(0, clashY - 26, width, 52);
+      // Wide outer laser aura
+      const auraGrad = ctx.createLinearGradient(0, clashY - 46, 0, clashY + 46);
+      auraGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      auraGrad.addColorStop(0.5, outerAuraColor);
+      auraGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = auraGrad;
+      ctx.fillRect(0, clashY - 46, width, 92);
 
-      ctx.fillStyle = '#F8FAFC';
-      ctx.fillRect(0, clashY - beamHeight / 2, width, beamHeight);
+      // Tight inner plasma halo
+      const haloGrad = ctx.createLinearGradient(0, clashY - 14, 0, clashY + 14);
+      haloGrad.addColorStop(0, 'rgba(255,255,255,0)');
+      haloGrad.addColorStop(0.5, innerLaserColor);
+      haloGrad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = haloGrad;
+      ctx.fillRect(0, clashY - 14, width, 28);
+
+      // Hot white laser core
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, clashY - 3, width, 6);
+
+      // Left & Right Laser Emitter Nozzles anchored at clashY
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.moveTo(0, clashY - 12);
+      ctx.lineTo(18, clashY);
+      ctx.lineTo(0, clashY + 12);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(width, clashY - 12);
+      ctx.lineTo(width - 18, clashY);
+      ctx.lineTo(width, clashY + 12);
+      ctx.closePath();
+      ctx.fill();
 
       // 6. Update & draw pooled impact shockwaves
       let hasActiveParticles = false;

@@ -330,7 +330,7 @@ export function stepMatch(
 
   const nextWholeSec = Math.ceil(state.remainingMs / 1000);
   let countdownTickSec: number | null = null;
-  if (nextWholeSec < prevWholeSec && nextWholeSec <= 5 && nextWholeSec >= 1) {
+  if (nextWholeSec < prevWholeSec && nextWholeSec <= 10 && nextWholeSec >= 1) {
     countdownTickSec = nextWholeSec;
   }
 

@@ -94,13 +94,13 @@ export function PlayerPad({
       onPointerUp={handlePointerUpOrCancel}
       onPointerCancel={handlePointerUpOrCancel}
       onLostPointerCapture={handlePointerUpOrCancel}
-      className={`relative w-full h-full flex flex-col items-center justify-center p-4 sm:p-6 outline-none focus-visible:ring-4 focus-visible:ring-amber-400 cursor-pointer touch-none select-none ${
+      className={`relative w-full h-full flex flex-col items-center justify-end pt-10 sm:pt-14 pb-3 sm:pb-5 px-4 sm:px-6 outline-none focus-visible:ring-4 focus-visible:ring-amber-400 cursor-pointer touch-none select-none ${
         isTop ? 'rotate-180' : ''
       }`}
     >
       {/* Tactile Arcade Mechanical Push-Plate */}
       <div
-        className={`arcade-pad relative w-full max-w-[540px] h-full max-h-[260px] min-h-[136px] rounded-2xl border-2 flex flex-col items-center justify-between px-5 py-4 pointer-events-none ${
+        className={`arcade-pad relative w-full max-w-[520px] h-full max-h-[172px] sm:max-h-[202px] min-h-[116px] rounded-2xl border-2 flex flex-col items-center justify-between px-5 py-3 sm:py-3.5 pointer-events-none ${
           isPressed ? theme.padPressed : theme.padReleased
         } ${isBlockedFlash ? 'animate-blocked-shake ring-4 ring-amber-400' : ''}`}
       >

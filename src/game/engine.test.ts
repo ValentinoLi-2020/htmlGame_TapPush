@@ -155,3 +155,18 @@ test('clearAllPointers resets stuck pointers safely', () => {
   assert.equal(state.players.top.activePointers.size, 0);
   assert.equal(state.players.bottom.activePointers.size, 0);
 });
+
+test('countdown ticks emit for each whole second from 10 down to 1', () => {
+  const state = startNewMatch(createMatchState({ durationSec: 12, koEnabled: false }));
+  const ticks: number[] = [];
+  let now = 0;
+  for (let i = 0; i < 250; i++) {
+    now += 50;
+    const step = stepMatch(state, 0.05, now);
+    if (step.countdownTickSec !== null) {
+      ticks.push(step.countdownTickSec);
+    }
+    if (step.finishedByTimeout) break;
+  }
+  assert.deepEqual(ticks, [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+});

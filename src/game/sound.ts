@@ -274,17 +274,30 @@ class ArcadeSoundEngine {
 
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sine';
-      const freq = secRemaining <= 2 ? 1046.5 : 880;
+      const isFinalThree = secRemaining <= 3;
+      const isFinalFive = secRemaining <= 5;
+
+      osc.type = isFinalThree ? 'triangle' : 'sine';
+      const freq =
+        secRemaining === 1
+          ? 1318.5
+          : isFinalThree
+            ? 1046.5
+            : isFinalFive
+              ? 880
+              : 740;
+      const peakGain = isFinalThree ? 0.34 : isFinalFive ? 0.27 : 0.22;
+      const duration = isFinalThree ? 0.13 : 0.095;
+
       osc.frequency.setValueAtTime(freq, now);
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.24, now + 0.008);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+      gain.gain.linearRampToValueAtTime(peakGain, now + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
       osc.connect(gain);
       gain.connect(out);
       osc.start(now);
-      osc.stop(now + 0.11);
+      osc.stop(now + duration + 0.015);
     });
   }
 

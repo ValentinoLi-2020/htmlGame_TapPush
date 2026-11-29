@@ -128,7 +128,7 @@ export default function App() {
     canvasSharedRef.current.koEnabled = state.settings.koEnabled;
     canvasSharedRef.current.isUrgent =
       state.phase === 'playing' &&
-      state.remainingMs <= 5000 &&
+      state.remainingMs <= 10000 &&
       state.remainingMs > 0;
     canvasSharedRef.current.requestDraw();
     setHud(buildHudSnapshot(state, now));
@@ -321,7 +321,7 @@ export default function App() {
       canvasSharedRef.current.bottomCpm = state.players.bottom.currentCpm;
       canvasSharedRef.current.koEnabled = state.settings.koEnabled;
       canvasSharedRef.current.isUrgent =
-        state.remainingMs <= 5000 && state.remainingMs > 0;
+        state.remainingMs <= 10000 && state.remainingMs > 0;
 
       if (
         Math.abs(state.displayPosition - prevPos) > 0.01 ||

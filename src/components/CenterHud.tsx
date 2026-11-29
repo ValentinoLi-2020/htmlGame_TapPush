@@ -26,7 +26,7 @@ export function CenterHud({
 }: CenterHudProps) {
   const formattedTime =
     remainingSec < 10 ? remainingSec.toFixed(1) : Math.ceil(remainingSec).toString();
-  const isUrgent = isPlaying && remainingSec <= 5 && remainingSec > 0;
+  const isUrgent = isPlaying && remainingSec <= 10 && remainingSec > 0;
 
   // Pointer position across horizontal advantage gauge: 0% (full Blue/bottom) .. 50% (even) .. 100% (full Red/top)
   // Let's keep Left = Red (Top P1), Right = Blue (Bottom P2) so the meter is intuitive and mirrored symmetrically
