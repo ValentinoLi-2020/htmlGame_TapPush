@@ -1,0 +1,8 @@
+{
+  "name": "極限推力對決 · Tap Push Duel",
+  "description": "專為 iPad 打造的雙人上下分屏多指點擊推力對戰遊戲，具備單鍵釋放防連壓機制、即時每分鐘頻率、領先百分比與完整賽後數據分析。",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
