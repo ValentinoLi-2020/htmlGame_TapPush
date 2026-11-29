@@ -1,4 +1,4 @@
-import { Pause, Volume2, VolumeX } from 'lucide-react';
+import { Maximize2, Minimize2, Pause, Volume2, VolumeX } from 'lucide-react';
 import type { LeadStats } from '../game/types';
 
 interface CenterHudProps {
@@ -8,8 +8,11 @@ interface CenterHudProps {
   lead: LeadStats;
   sessionScore: { top: number; bottom: number; draws: number };
   muted: boolean;
+  fullscreenSupported: boolean;
+  isFullscreen: boolean;
   isPlaying: boolean;
   onToggleMute: () => void;
+  onToggleFullscreen: () => void;
   onPause: () => void;
 }
 
@@ -20,8 +23,11 @@ export function CenterHud({
   lead,
   sessionScore,
   muted,
+  fullscreenSupported,
+  isFullscreen,
   isPlaying,
   onToggleMute,
+  onToggleFullscreen,
   onPause,
 }: CenterHudProps) {
   const formattedTime =
@@ -159,8 +165,26 @@ export function CenterHud({
             </div>
           </div>
 
-          {/* Utility Icon Buttons (Mute & Pause) */}
+          {/* Utility Icon Buttons (Fullscreen, Mute & Pause) */}
           <div className="flex items-center gap-1.5 shrink-0 pointer-events-auto">
+            {fullscreenSupported && (
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onToggleFullscreen();
+                }}
+                aria-label={isFullscreen ? '退出全螢幕' : '進入全螢幕'}
+                className="w-10 h-10 rounded-lg bg-[#1F2430] hover:bg-[#2A3040] border border-white/15 text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-4 h-4" />
+                ) : (
+                  <Maximize2 className="w-4 h-4" />
+                )}
+              </button>
+            )}
             <button
               type="button"
               tabIndex={-1}

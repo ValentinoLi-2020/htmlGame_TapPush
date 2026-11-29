@@ -1,13 +1,16 @@
-import { RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Maximize2, Minimize2, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import type { MatchSettings } from '../game/types';
 
 interface TitleOverlayProps {
   settings: MatchSettings;
   sessionScore: { top: number; bottom: number; draws: number };
   muted: boolean;
+  fullscreenSupported: boolean;
+  isFullscreen: boolean;
   onChangeDuration: (sec: number) => void;
   onToggleKo: () => void;
   onToggleMute: () => void;
+  onToggleFullscreen: () => void;
   onResetSession: () => void;
   onStart: () => void;
 }
@@ -18,9 +21,12 @@ export function TitleOverlay({
   settings,
   sessionScore,
   muted,
+  fullscreenSupported,
+  isFullscreen,
   onChangeDuration,
   onToggleKo,
   onToggleMute,
+  onToggleFullscreen,
   onResetSession,
   onStart,
 }: TitleOverlayProps) {
@@ -90,18 +96,38 @@ export function TitleOverlay({
             </div>
           </div>
 
-          <button
-            type="button"
-            tabIndex={-1}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onToggleMute();
-            }}
-            aria-label={muted ? '開啟音效' : '靜音'}
-            className="w-10 h-10 rounded-lg bg-[#1D222E] hover:bg-[#272D3D] border border-white/12 text-slate-200 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {fullscreenSupported && (
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onToggleFullscreen();
+                }}
+                aria-label={isFullscreen ? '退出全螢幕' : '進入全螢幕'}
+                className="w-10 h-10 rounded-lg bg-[#1D222E] hover:bg-[#272D3D] border border-white/12 text-slate-200 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-4 h-4" />
+                ) : (
+                  <Maximize2 className="w-4 h-4" />
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onToggleMute();
+              }}
+              aria-label={muted ? '開啟音效' : '靜音'}
+              className="w-10 h-10 rounded-lg bg-[#1D222E] hover:bg-[#272D3D] border border-white/12 text-slate-200 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+            >
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
 
         {/* Duration Selector */}

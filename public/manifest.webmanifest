@@ -1,0 +1,10 @@
+{
+  "name": "極限推力對決 · Tap Push Duel",
+  "short_name": "推力對決",
+  "description": "專為 iPad 與手機打造的雙人上下分屏多指點擊推力對戰遊戲",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#0F1115",
+  "theme_color": "#0F1115"
+}

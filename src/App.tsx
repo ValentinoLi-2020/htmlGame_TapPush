@@ -118,6 +118,15 @@ export default function App() {
   );
   const [muted, setMuted] = useState(false);
   const [goFlashKey, setGoFlashKey] = useState(0);
+  const [fullscreenSupported] = useState(() =>
+    typeof document !== 'undefined' &&
+    Boolean(
+      document.fullscreenEnabled ||
+        (document as Document & { webkitFullscreenEnabled?: boolean })
+          .webkitFullscreenEnabled,
+    ),
+  );
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const syncHudImmediate = useCallback(() => {
     const now = performance.now();
@@ -153,6 +162,34 @@ export default function App() {
       window.removeEventListener('click', unlockAudio);
     };
   }, []);
+
+  // Track Fullscreen changes (Android Chrome / iPadOS Safari / Desktop)
+  useEffect(() => {
+    const syncFullscreen = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      setIsFullscreen(Boolean(doc.fullscreenElement || doc.webkitFullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    document.addEventListener('webkitfullscreenchange', syncFullscreen);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+      document.removeEventListener('webkitfullscreenchange', syncFullscreen);
+    };
+  }, []);
+
+  // Block pull-to-refresh and vertical swipe drift during active gameplay
+  useEffect(() => {
+    if (hud.phase !== 'playing') return;
+    const preventDrag = (e: TouchEvent) => {
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+    };
+    document.addEventListener('touchmove', preventDrag, { passive: false });
+    return () => {
+      document.removeEventListener('touchmove', preventDrag);
+    };
+  }, [hud.phase]);
 
   const handleStartMatch = useCallback(() => {
     soundEngine.unlock();
@@ -216,6 +253,31 @@ export default function App() {
   const handleToggleMute = useCallback(() => {
     const nextMuted = soundEngine.toggleMute();
     setMuted(nextMuted);
+  }, []);
+
+  const handleToggleFullscreen = useCallback(() => {
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const root = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    try {
+      if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+        if (doc.exitFullscreen) {
+          void doc.exitFullscreen().catch(() => {});
+        } else if (doc.webkitExitFullscreen) {
+          doc.webkitExitFullscreen();
+        }
+      } else if (root.requestFullscreen) {
+        void root.requestFullscreen().catch(() => {});
+      } else if (root.webkitRequestFullscreen) {
+        root.webkitRequestFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen denial
+    }
   }, []);
 
   const processDown = useCallback(
@@ -470,8 +532,11 @@ export default function App() {
             lead={hud.lead}
             sessionScore={hud.sessionScore}
             muted={muted}
+            fullscreenSupported={fullscreenSupported}
+            isFullscreen={isFullscreen}
             isPlaying={hud.phase === 'playing'}
             onToggleMute={handleToggleMute}
+            onToggleFullscreen={handleToggleFullscreen}
             onPause={handlePause}
           />
 
@@ -512,9 +577,12 @@ export default function App() {
           settings={hud.settings}
           sessionScore={hud.sessionScore}
           muted={muted}
+          fullscreenSupported={fullscreenSupported}
+          isFullscreen={isFullscreen}
           onChangeDuration={handleChangeDuration}
           onToggleKo={handleToggleKo}
           onToggleMute={handleToggleMute}
+          onToggleFullscreen={handleToggleFullscreen}
           onResetSession={handleResetSession}
           onStart={handleStartMatch}
         />
