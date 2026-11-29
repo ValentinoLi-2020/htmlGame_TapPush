@@ -1,13 +1,29 @@
 import type { PlayerId } from './types';
 
+// Minimal 44-byte silent PCM WAV (1 sample, 8kHz mono) to switch iOS WebKit
+// out of the muted-by-ringer-switch Ambient session into Playback session.
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+interface NavigatorWithAudioSession extends Navigator {
+  audioSession?: {
+    type: string;
+  };
+}
+
 /**
- * Procedural Web Audio synthesizer tailored for iPad touch arcade gameplay.
- * Produces unmistakably distinct PRESS vs RELEASE mechanical sounds per player,
- * plus blocked-press feedback, countdown ticks, and victory fanfare.
+ * Procedural Web Audio synthesizer tailored for iPhone & iPad Safari touch gameplay.
+ * - Configures iOS 17+ AudioSession ('playback') and legacy silent-WAV unlock so
+ *   sounds work reliably on iPhone even when the side Silent switch is on.
+ * - Handles both 'suspended' and iOS 'interrupted' AudioContext states.
+ * - Uses a master compressor and phone-speaker-friendly frequencies so PRESS,
+ *   RELEASE, and BLOCKED sounds stay crisp and unmistakably distinct.
  */
 class ArcadeSoundEngine {
   private ctx: AudioContext | null = null;
+  private masterOut: AudioNode | null = null;
   private muted = false;
+  private htmlAudioUnlocked = false;
 
   public isMuted(): boolean {
     return this.muted;
@@ -19,7 +35,40 @@ class ArcadeSoundEngine {
 
   public toggleMute(): boolean {
     this.muted = !this.muted;
+    if (!this.muted) {
+      this.unlock();
+    }
     return this.muted;
+  }
+
+  private configureIosPlaybackSession(): void {
+    if (typeof navigator !== 'undefined') {
+      try {
+        const nav = navigator as NavigatorWithAudioSession;
+        if (nav.audioSession && nav.audioSession.type !== 'playback') {
+          nav.audioSession.type = 'playback';
+        }
+      } catch {
+        // Unsupported browser or restricted context
+      }
+    }
+
+    if (!this.htmlAudioUnlocked && typeof Audio !== 'undefined') {
+      this.htmlAudioUnlocked = true;
+      try {
+        const el = new Audio(SILENT_WAV_DATA_URI);
+        el.setAttribute('playsinline', 'true');
+        el.volume = 0.01;
+        const p = el.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            this.htmlAudioUnlocked = false;
+          });
+        }
+      } catch {
+        this.htmlAudioUnlocked = false;
+      }
+    }
   }
 
   private ensureContext(): AudioContext | null {
@@ -32,204 +81,256 @@ class ArcadeSoundEngine {
 
     if (!this.ctx) {
       this.ctx = new AudioCtx();
+      const compressor = this.ctx.createDynamicsCompressor();
+      compressor.threshold.setValueAtTime(-12, this.ctx.currentTime);
+      compressor.knee.setValueAtTime(18, this.ctx.currentTime);
+      compressor.ratio.setValueAtTime(6, this.ctx.currentTime);
+      compressor.attack.setValueAtTime(0.003, this.ctx.currentTime);
+      compressor.release.setValueAtTime(0.12, this.ctx.currentTime);
+      compressor.connect(this.ctx.destination);
+      this.masterOut = compressor;
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+
+    if (this.ctx.state !== 'running') {
+      void this.ctx.resume().catch(() => {});
     }
+
     return this.ctx;
   }
 
-  public unlock(): void {
-    this.ensureContext();
+  private getOutput(): AudioNode | null {
+    const ctx = this.ensureContext();
+    if (!ctx) return null;
+    return this.masterOut ?? ctx.destination;
   }
 
   /**
-   * Solid tactile arcade switch DOWN click + punchy body thump.
-   * P1 (top/red) and P2 (bottom/blue) have distinct pitches so both players
-   * hear their own valid inputs clearly in rapid duels.
+   * Must be invoked inside trusted iOS user gestures (touchstart / touchend / click).
+   */
+  public unlock(): void {
+    if (this.muted) return;
+    this.configureIosPlaybackSession();
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    try {
+      if (ctx.state !== 'running') {
+        void ctx.resume().catch(() => {});
+      }
+      // Play 1-sample silent buffer synchronously inside the gesture to unlock iOS WebKit
+      const buffer = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      // Safe fallback
+    }
+  }
+
+  private scheduleWhenReady(fn: (ctx: AudioContext, out: AudioNode) => void): void {
+    const ctx = this.ensureContext();
+    const out = this.getOutput();
+    if (!ctx || !out) return;
+
+    if (ctx.state === 'running') {
+      fn(ctx, out);
+    } else {
+      void ctx
+        .resume()
+        .then(() => {
+          if (!this.muted && ctx.state === 'running') {
+            fn(ctx, out);
+          }
+        })
+        .catch(() => {});
+    }
+  }
+
+  /**
+   * Solid tactile arcade switch DOWN click + punchy phone-audible body thump.
    */
   public playPress(player: PlayerId, cpm = 0): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const pitchBoost = Math.min(1.18, 1 + (cpm / 600) * 0.14);
-    const jitter = 0.98 + Math.random() * 0.04;
+    this.scheduleWhenReady((ctx, out) => {
+      const now = ctx.currentTime;
+      const pitchBoost = Math.min(1.18, 1 + (cpm / 600) * 0.14);
+      const jitter = 0.98 + Math.random() * 0.04;
 
-    const baseFreq = (player === 'top' ? 310 : 245) * pitchBoost * jitter;
-    const endFreq = (player === 'top' ? 128 : 98) * jitter;
+      const baseFreq = (player === 'top' ? 380 : 300) * pitchBoost * jitter;
+      const endFreq = (player === 'top' ? 165 : 132) * jitter;
 
-    // 1. Punchy percussive body
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(baseFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.055);
+      // 1. Punchy percussive body tuned for iPhone/iPad speakers
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.06);
 
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.28, now + 0.004);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.068);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.45, now + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.072);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.08);
 
-    // 2. Crisp mechanical switch contact click
-    const clickOsc = ctx.createOscillator();
-    const clickGain = ctx.createGain();
-    clickOsc.type = 'square';
-    clickOsc.frequency.setValueAtTime(player === 'top' ? 1480 : 1220, now);
-    clickOsc.frequency.exponentialRampToValueAtTime(420, now + 0.015);
+      // 2. Crisp mechanical switch contact click
+      const clickOsc = ctx.createOscillator();
+      const clickGain = ctx.createGain();
+      clickOsc.type = 'square';
+      clickOsc.frequency.setValueAtTime(player === 'top' ? 1850 : 1420, now);
+      clickOsc.frequency.exponentialRampToValueAtTime(520, now + 0.018);
 
-    clickGain.gain.setValueAtTime(0.08, now);
-    clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.018);
+      clickGain.gain.setValueAtTime(0.16, now);
+      clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.022);
 
-    clickOsc.connect(clickGain);
-    clickGain.connect(ctx.destination);
-    clickOsc.start(now);
-    clickOsc.stop(now + 0.02);
+      clickOsc.connect(clickGain);
+      clickGain.connect(out);
+      clickOsc.start(now);
+      clickOsc.stop(now + 0.025);
+    });
   }
 
   /**
-   * Distinct light spring-up RELEASE tick so players unmistakably feel and hear
-   * when their button has reset and is ready for the next tap.
+   * Distinct light spring-up RELEASE tick so players clearly hear button release.
    */
   public playRelease(player: PlayerId): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
+    this.scheduleWhenReady((ctx, out) => {
+      const now = ctx.currentTime;
 
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    const startFreq = player === 'top' ? 760 : 640;
-    const endFreq = player === 'top' ? 1140 : 940;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const startFreq = player === 'top' ? 920 : 760;
+      const endFreq = player === 'top' ? 1380 : 1140;
 
-    osc.frequency.setValueAtTime(startFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.028);
+      osc.frequency.setValueAtTime(startFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.032);
 
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.11, now + 0.003);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.036);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.22, now + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.04);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.048);
+    });
   }
 
   /**
    * Muted dull thud when a second finger touches down before releasing the first.
    */
   public playBlocked(): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
+    this.scheduleWhenReady((ctx, out) => {
+      const now = ctx.currentTime;
 
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(140, now);
-    osc.frequency.linearRampToValueAtTime(92, now + 0.045);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.linearRampToValueAtTime(135, now + 0.05);
 
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(340, now);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(520, now);
 
-    gain.gain.setValueAtTime(0.09, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+      gain.gain.setValueAtTime(0.2, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
 
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.06);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.07);
+    });
   }
 
   public playStartBurst(): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const notes = [440, 554.37, 659.25];
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      const t = now + idx * 0.045;
-      osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.16, t + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.18);
+    this.scheduleWhenReady((ctx, out) => {
+      const now = ctx.currentTime;
+      const notes = [523.25, 659.25, 783.99];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        const t = now + idx * 0.045;
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.26, t + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        osc.connect(gain);
+        gain.connect(out);
+        osc.start(t);
+        osc.stop(t + 0.2);
+      });
     });
   }
 
   public playCountdownTick(secRemaining: number): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
+    this.scheduleWhenReady((ctx, out) => {
+      const now = ctx.currentTime;
 
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    const freq = secRemaining <= 2 ? 980 : 780;
-    osc.frequency.setValueAtTime(freq, now);
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.14, now + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const freq = secRemaining <= 2 ? 1046.5 : 880;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.24, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.1);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.11);
+    });
   }
 
   public playLeadFlip(): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
+    this.scheduleWhenReady((ctx, out) => {
+      const now = ctx.currentTime;
 
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(380, now);
-    osc.frequency.exponentialRampToValueAtTime(720, now + 0.09);
-    gain.gain.setValueAtTime(0.08, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.exponentialRampToValueAtTime(820, now + 0.09);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.11);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    });
   }
 
   public playVictory(isKo: boolean): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
+    this.scheduleWhenReady((ctx, out) => {
+      const now = ctx.currentTime;
 
-    const chord = isKo
-      ? [392.0, 493.88, 587.33, 783.99]
-      : [440.0, 554.37, 659.25, 880.0];
+      const chord = isKo
+        ? [523.25, 659.25, 783.99, 1046.5]
+        : [440.0, 554.37, 659.25, 880.0];
 
-    chord.forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = i === chord.length - 1 ? 'triangle' : 'sine';
-      const t = now + i * 0.06;
-      osc.frequency.setValueAtTime(freq, t);
+      chord.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = i === chord.length - 1 ? 'triangle' : 'sine';
+        const t = now + i * 0.06;
+        osc.frequency.setValueAtTime(freq, t);
 
-      gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.18, t + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.28, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
 
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.45);
+        osc.connect(gain);
+        gain.connect(out);
+        osc.start(t);
+        osc.stop(t + 0.48);
+      });
     });
   }
 }

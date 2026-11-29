@@ -139,6 +139,21 @@ export default function App() {
     document.body.dataset.state = hud.phase;
   }, [hud.phase]);
 
+  // Reliably unlock iOS / iPhone Safari Web Audio on trusted touch/click gestures
+  useEffect(() => {
+    const unlockAudio = () => {
+      soundEngine.unlock();
+    };
+    window.addEventListener('touchstart', unlockAudio, { passive: true });
+    window.addEventListener('touchend', unlockAudio, { passive: true });
+    window.addEventListener('click', unlockAudio, { passive: true });
+    return () => {
+      window.removeEventListener('touchstart', unlockAudio);
+      window.removeEventListener('touchend', unlockAudio);
+      window.removeEventListener('click', unlockAudio);
+    };
+  }, []);
+
   const handleStartMatch = useCallback(() => {
     soundEngine.unlock();
     const now = performance.now();
