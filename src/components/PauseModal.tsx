@@ -1,14 +1,20 @@
 interface PauseModalProps {
   remainingSec: number;
+  fullscreenSupported: boolean;
+  isFullscreen: boolean;
   onResume: () => void;
   onRestart: () => void;
+  onToggleFullscreen: () => void;
   onBackToTitle: () => void;
 }
 
 export function PauseModal({
   remainingSec,
+  fullscreenSupported,
+  isFullscreen,
   onResume,
   onRestart,
+  onToggleFullscreen,
   onBackToTitle,
 }: PauseModalProps) {
   return (
@@ -50,6 +56,18 @@ export function PauseModal({
           >
             重新開始本局
           </button>
+          {fullscreenSupported && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onToggleFullscreen();
+              }}
+              className="w-full py-2.5 px-5 rounded-xl bg-[#1A1E28] hover:bg-[#242A38] border border-white/10 text-slate-200 font-medium text-sm transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {isFullscreen ? '退出全螢幕' : '切換全螢幕模式'}
+            </button>
+          )}
           <button
             type="button"
             onClick={(e) => {

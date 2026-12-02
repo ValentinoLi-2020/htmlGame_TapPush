@@ -87,11 +87,19 @@ export function TitleOverlay({
               />
             </svg>
             <div className="min-w-0">
-              <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
-                極限推力對決
-              </h1>
+              <div className="flex items-baseline gap-2">
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
+                  極限推力對決
+                </h1>
+                <span
+                  data-testid="app-version"
+                  className="font-mono-num text-xs font-semibold text-slate-400 shrink-0"
+                >
+                  v1.3
+                </span>
+              </div>
               <p className="text-xs text-slate-400 mt-0.5 truncate">
-                iPad 雙人上下分屏 · 單鍵釋放防連壓
+                iPad 雙人上下分屏 · 運動會即時拔河
               </p>
             </div>
           </div>

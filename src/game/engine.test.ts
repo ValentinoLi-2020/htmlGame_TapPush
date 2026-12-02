@@ -170,3 +170,40 @@ test('countdown ticks emit for each whole second from 10 down to 1', () => {
   }
   assert.deepEqual(ticks, [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
 });
+
+test('pre-start 2-second countdown blocks false starts and transitions cleanly to playing', () => {
+  const state = startNewMatch(
+    createMatchState({ durationSec: 30, koEnabled: true }),
+    undefined,
+    true,
+  );
+  assert.equal(state.phase, 'countdown');
+  assert.equal(state.preStartRemainingMs, 2000);
+
+  // Early tap during countdown is blocked and does not move position or add taps
+  const early = handlePointerDown(state, 'bottom', 99, 500);
+  assert.equal(early.outcome, 'blocked');
+  assert.equal(state.players.bottom.validTaps, 0);
+  assert.equal(state.players.bottom.blockedTaps, 0);
+  assert.equal(state.targetPosition, 0);
+
+  // Step 2 seconds (40 steps * 50ms)
+  let sawReadyBeep = false;
+  let startedFromCountdown = false;
+  let now = 500;
+  for (let i = 0; i < 40; i++) {
+    now += 50;
+    const step = stepMatch(state, 0.05, now);
+    if (step.preStartBeepStep === 1) sawReadyBeep = true;
+    if (step.startedFromCountdown) startedFromCountdown = true;
+  }
+  assert.equal(sawReadyBeep, true);
+  assert.equal(startedFromCountdown, true);
+  assert.equal(state.phase, 'playing');
+  assert.equal(state.remainingMs, 30000);
+
+  // First press after whistle succeeds cleanly
+  const valid = handlePointerDown(state, 'bottom', 100, now + 20);
+  assert.equal(valid.outcome, 'pressed');
+  assert.equal(state.players.bottom.validTaps, 1);
+});

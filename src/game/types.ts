@@ -1,6 +1,6 @@
 export type PlayerId = 'top' | 'bottom';
 
-export type GamePhase = 'title' | 'playing' | 'paused' | 'gameover';
+export type GamePhase = 'title' | 'countdown' | 'playing' | 'paused' | 'gameover';
 
 export type WinReason = 'ko' | 'timeout' | 'draw';
 
@@ -53,6 +53,7 @@ export interface MatchResult {
 export interface MatchState {
   phase: GamePhase;
   settings: MatchSettings;
+  preStartRemainingMs: number;
   elapsedMs: number;
   remainingMs: number;
   /**

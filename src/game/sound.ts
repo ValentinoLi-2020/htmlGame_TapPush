@@ -148,52 +148,98 @@ class ArcadeSoundEngine {
   }
 
   /**
-   * Solid tactile arcade switch DOWN click + punchy phone-audible body thump.
+   * Helper: authentic sports referee pea-whistle tone with rapid trill modulation.
+   */
+  private triggerWhistle(
+    ctx: AudioContext,
+    out: AudioNode,
+    startTime: number,
+    duration: number,
+    baseFreq = 2780,
+    peakGain = 0.22,
+  ): void {
+    const carrier = ctx.createOscillator();
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    const gain = ctx.createGain();
+
+    carrier.type = 'sine';
+    carrier.frequency.setValueAtTime(baseFreq * 0.94, startTime);
+    carrier.frequency.exponentialRampToValueAtTime(baseFreq, startTime + 0.025);
+
+    // Classic sports pea-whistle warble (~32 Hz trill)
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(32, startTime);
+    lfoGain.gain.setValueAtTime(140, startTime);
+    lfo.connect(lfoGain);
+    lfoGain.connect(carrier.frequency);
+
+    gain.gain.setValueAtTime(0.001, startTime);
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.015);
+    gain.gain.setValueAtTime(peakGain * 0.92, Math.max(startTime + 0.02, startTime + duration - 0.035));
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+    carrier.connect(gain);
+    gain.connect(out);
+    carrier.start(startTime);
+    lfo.start(startTime);
+    carrier.stop(startTime + duration + 0.02);
+    lfo.stop(startTime + duration + 0.02);
+  }
+
+  /**
+   * Tactile tug-of-war PRESS: firm boot-brace thump + taut braided-rope pull snap.
    */
   public playPress(player: PlayerId, cpm = 0): void {
     this.scheduleWhenReady((ctx, out) => {
       const now = ctx.currentTime;
-      const pitchBoost = Math.min(1.18, 1 + (cpm / 600) * 0.14);
-      const jitter = 0.98 + Math.random() * 0.04;
+      const tensionBoost = Math.min(1.22, 1 + (cpm / 560) * 0.18);
+      const jitter = 0.97 + Math.random() * 0.06;
 
-      const baseFreq = (player === 'top' ? 380 : 300) * pitchBoost * jitter;
-      const endFreq = (player === 'top' ? 165 : 132) * jitter;
+      // 1. Punchy boot-brace / stadium drum thump (warm, physical, phone-audible)
+      const bodyOsc = ctx.createOscillator();
+      const bodyGain = ctx.createGain();
+      bodyOsc.type = 'triangle';
+      const startFreq = (player === 'top' ? 320 : 255) * tensionBoost * jitter;
+      const endFreq = (player === 'top' ? 135 : 108) * jitter;
 
-      // 1. Punchy percussive body tuned for iPhone/iPad speakers
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(baseFreq, now);
-      osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.06);
+      bodyOsc.frequency.setValueAtTime(startFreq, now);
+      bodyOsc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.065);
 
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.45, now + 0.004);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+      bodyGain.gain.setValueAtTime(0.001, now);
+      bodyGain.gain.linearRampToValueAtTime(0.46, now + 0.005);
+      bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
 
-      osc.connect(gain);
-      gain.connect(out);
-      osc.start(now);
-      osc.stop(now + 0.08);
+      bodyOsc.connect(bodyGain);
+      bodyGain.connect(out);
+      bodyOsc.start(now);
+      bodyOsc.stop(now + 0.09);
 
-      // 2. Crisp mechanical switch contact click
-      const clickOsc = ctx.createOscillator();
-      const clickGain = ctx.createGain();
-      clickOsc.type = 'square';
-      clickOsc.frequency.setValueAtTime(player === 'top' ? 1850 : 1420, now);
-      clickOsc.frequency.exponentialRampToValueAtTime(520, now + 0.018);
+      // 2. Taut hemp-rope strain snap (filtered woody resonance, non-sci-fi)
+      const snapOsc = ctx.createOscillator();
+      const snapFilter = ctx.createBiquadFilter();
+      const snapGain = ctx.createGain();
+      snapOsc.type = 'sawtooth';
+      snapOsc.frequency.setValueAtTime((player === 'top' ? 760 : 620) * tensionBoost, now);
+      snapOsc.frequency.exponentialRampToValueAtTime(290, now + 0.026);
 
-      clickGain.gain.setValueAtTime(0.16, now);
-      clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.022);
+      snapFilter.type = 'bandpass';
+      snapFilter.frequency.setValueAtTime(player === 'top' ? 1250 : 980, now);
+      snapFilter.Q.setValueAtTime(2.2, now);
 
-      clickOsc.connect(clickGain);
-      clickGain.connect(out);
-      clickOsc.start(now);
-      clickOsc.stop(now + 0.025);
+      snapGain.gain.setValueAtTime(0.22, now);
+      snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+
+      snapOsc.connect(snapFilter);
+      snapFilter.connect(snapGain);
+      snapGain.connect(out);
+      snapOsc.start(now);
+      snapOsc.stop(now + 0.038);
     });
   }
 
   /**
-   * Distinct light spring-up RELEASE tick so players clearly hear button release.
+   * Crisp light hand-regrip RELEASE tick so players clearly hear grip reset.
    */
   public playRelease(player: PlayerId): void {
     this.scheduleWhenReady((ctx, out) => {
@@ -202,20 +248,20 @@ class ArcadeSoundEngine {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      const startFreq = player === 'top' ? 920 : 760;
-      const endFreq = player === 'top' ? 1380 : 1140;
+      const startFreq = player === 'top' ? 780 : 640;
+      const endFreq = player === 'top' ? 1120 : 920;
 
       osc.frequency.setValueAtTime(startFreq, now);
-      osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.032);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.03);
 
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.22, now + 0.003);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
+      gain.gain.linearRampToValueAtTime(0.18, now + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
 
       osc.connect(gain);
       gain.connect(out);
       osc.start(now);
-      osc.stop(now + 0.048);
+      osc.stop(now + 0.045);
     });
   }
 
@@ -247,24 +293,37 @@ class ArcadeSoundEngine {
     });
   }
 
+  /**
+   * Short referee ready cue during the 2-second pre-start countdown
+   * (step 2 = "各就各位", step 1 = "預備——").
+   */
+  public playReadyBeep(step: 2 | 1): void {
+    this.scheduleWhenReady((ctx, out) => {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const freq = step === 2 ? 660 : 880;
+      osc.frequency.setValueAtTime(freq, now);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.24, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    });
+  }
+
+  /**
+   * Referee starting whistle ("嘟——!") to launch the tug-of-war match.
+   */
   public playStartBurst(): void {
     this.scheduleWhenReady((ctx, out) => {
       const now = ctx.currentTime;
-      const notes = [523.25, 659.25, 783.99];
-      notes.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        const t = now + idx * 0.045;
-        osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.001, t);
-        gain.gain.linearRampToValueAtTime(0.26, t + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-        osc.connect(gain);
-        gain.connect(out);
-        osc.start(t);
-        osc.stop(t + 0.2);
-      });
+      this.triggerWhistle(ctx, out, now, 0.36, 2860, 0.25);
     });
   }
 
@@ -308,21 +367,29 @@ class ArcadeSoundEngine {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(440, now);
-      osc.frequency.exponentialRampToValueAtTime(820, now + 0.09);
-      gain.gain.setValueAtTime(0.14, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.frequency.setValueAtTime(460, now);
+      osc.frequency.exponentialRampToValueAtTime(780, now + 0.085);
+      gain.gain.setValueAtTime(0.13, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
 
       osc.connect(gain);
       gain.connect(out);
       osc.start(now);
-      osc.stop(now + 0.12);
+      osc.stop(now + 0.11);
     });
   }
 
+  /**
+   * Sports day finish: referee triple whistle ("嘟！嘟！嘟——！") + warm victory chord.
+   */
   public playVictory(isKo: boolean): void {
     this.scheduleWhenReady((ctx, out) => {
       const now = ctx.currentTime;
+
+      // Triple referee end-of-match whistle
+      this.triggerWhistle(ctx, out, now, 0.11, 2760, 0.2);
+      this.triggerWhistle(ctx, out, now + 0.15, 0.11, 2820, 0.2);
+      this.triggerWhistle(ctx, out, now + 0.3, 0.34, 2940, 0.24);
 
       const chord = isKo
         ? [523.25, 659.25, 783.99, 1046.5]
@@ -332,17 +399,17 @@ class ArcadeSoundEngine {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = i === chord.length - 1 ? 'triangle' : 'sine';
-        const t = now + i * 0.06;
+        const t = now + 0.28 + i * 0.055;
         osc.frequency.setValueAtTime(freq, t);
 
         gain.gain.setValueAtTime(0.001, t);
-        gain.gain.linearRampToValueAtTime(0.28, t + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+        gain.gain.linearRampToValueAtTime(0.24, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
 
         osc.connect(gain);
         gain.connect(out);
         osc.start(t);
-        osc.stop(t + 0.48);
+        osc.stop(t + 0.5);
       });
     });
   }

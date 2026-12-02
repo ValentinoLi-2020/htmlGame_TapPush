@@ -9,7 +9,7 @@ export interface CanvasImpactEvent {
 }
 
 export interface ArenaCanvasSharedState {
-  displayPosition: number; // -100..+100 (+100 = top/red pushing down)
+  displayPosition: number; // -100..+100 (+100 = top/red winning)
   topCpm: number;
   bottomCpm: number;
   koEnabled: boolean;
@@ -48,6 +48,11 @@ interface ArenaCanvasProps {
 const MAX_RINGS = 28;
 const MAX_SPARKS = 84;
 
+/**
+ * Clean sports-stadium atmospheric backdrop for the main tap arena.
+ * Replaces the former sci-fi laser beam with momentum-reactive team glows,
+ * fever speed streaks, and crisp tap shockwaves / festive sparks.
+ */
 export function ArenaCanvas({ sharedRef }: ArenaCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -57,7 +62,6 @@ export function ArenaCanvas({ sharedRef }: ArenaCanvasProps) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Pre-allocated zero-GC ring buffers
     const rings: RingParticle[] = Array.from({ length: MAX_RINGS }, () => ({
       active: false,
       x: 0,
@@ -89,8 +93,8 @@ export function ArenaCanvas({ sharedRef }: ArenaCanvasProps) {
     let rafId = 0;
     let isRunning = false;
     let lastTime = performance.now();
+    let animClock = 0;
     let lastRenderedPos = NaN;
-    let lastRenderedKo: boolean | null = null;
 
     const spawnRing = (
       x: number,
@@ -103,9 +107,9 @@ export function ArenaCanvas({ sharedRef }: ArenaCanvasProps) {
       r.active = true;
       r.x = x;
       r.y = y;
-      r.radius = blocked ? 14 : 20;
-      r.maxRadius = blocked ? 64 : Math.min(width, height) * 0.24;
-      r.alpha = blocked ? 0.9 : 0.78;
+      r.radius = blocked ? 14 : 22;
+      r.maxRadius = blocked ? 66 : Math.min(width, height) * 0.22;
+      r.alpha = blocked ? 0.88 : 0.72;
       r.blocked = blocked;
       r.color = blocked
         ? '#F59E0B'
@@ -114,35 +118,44 @@ export function ArenaCanvas({ sharedRef }: ArenaCanvasProps) {
           : '#60A5FA';
     };
 
-    const spawnClashSparks = (
-      clashY: number,
+    const spawnTapBurst = (
+      x: number,
+      y: number,
       player: PlayerId,
-      count: number,
+      isFever: boolean,
     ) => {
-      const pushDir = player === 'top' ? 1 : -1;
-      const color = player === 'top' ? '#FDA4AF' : '#93C5FD';
+      const pullDir = player === 'top' ? -1 : 1;
+      const palette =
+        player === 'top'
+          ? ['#FDA4AF', '#F43F5E', '#FEF08A', '#FFFFFF']
+          : ['#93C5FD', '#3B82F6', '#FEF08A', '#FFFFFF'];
+      const count = isFever ? 10 : 6;
       for (let i = 0; i < count; i++) {
         const s = sparks[sparkCursor];
         sparkCursor = (sparkCursor + 1) % MAX_SPARKS;
         s.active = true;
-        s.x = width * (0.1 + Math.random() * 0.8);
-        s.y = clashY + (Math.random() - 0.5) * 6;
-        s.vx = (Math.random() - 0.5) * 220;
-        s.vy = pushDir * (120 + Math.random() * 260);
-        s.maxLife = 0.24 + Math.random() * 0.26;
+        s.x = x + (Math.random() - 0.5) * 44;
+        s.y = y + (Math.random() - 0.5) * 16;
+        s.vx = (Math.random() - 0.5) * 190;
+        s.vy = pullDir * (90 + Math.random() * 210);
+        s.maxLife = 0.24 + Math.random() * 0.22;
         s.life = s.maxLife;
-        s.size = 2 + Math.random() * 3;
-        s.color = i % 3 === 0 ? '#FFFFFF' : color;
+        s.size = isFever ? 3 + Math.random() * 3 : 2 + Math.random() * 2.5;
+        s.color = palette[i % palette.length];
       }
     };
 
     const drawFrame = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
+      animClock += dt;
 
       const state = sharedRef.current;
-      const ratio = 0.5 + (state.displayPosition / 100) * 0.36;
-      const clashY = Math.round(height * Math.max(0.12, Math.min(0.88, ratio)));
+      const midY = Math.round(height * 0.5);
+      const redMomentum = Math.max(0, state.displayPosition / 100);
+      const blueMomentum = Math.max(0, -state.displayPosition / 100);
+      const redFever = state.topCpm >= 250;
+      const blueFever = state.bottomCpm >= 250;
 
       while (state.pendingImpacts.length > 0) {
         const ev = state.pendingImpacts.pop()!;
@@ -150,119 +163,85 @@ export function ArenaCanvas({ sharedRef }: ArenaCanvasProps) {
         const py = ev.yNorm * height;
         spawnRing(px, py, ev.player, Boolean(ev.blocked));
         if (!ev.blocked) {
-          spawnClashSparks(clashY, ev.player, 9);
+          spawnTapBurst(
+            px,
+            py,
+            ev.player,
+            ev.player === 'top' ? redFever : blueFever,
+          );
         }
       }
 
-      // 1. Paint Crimson Top Territory (0 -> clashY)
-      const topGrad = ctx.createLinearGradient(0, 0, 0, Math.max(1, clashY));
-      topGrad.addColorStop(0, '#1B070D');
-      topGrad.addColorStop(0.65, '#3A0A18');
-      topGrad.addColorStop(1, '#881337');
+      // 1. Clean Red Top Stadium Half (brightens smoothly when Red leads or hits Fever)
+      const topIntensity = Math.min(1, 0.25 + redMomentum * 0.55 + (redFever ? 0.2 : 0));
+      const topGrad = ctx.createLinearGradient(0, 0, 0, midY);
+      topGrad.addColorStop(0, '#1C070E');
+      topGrad.addColorStop(0.65, `rgba(118, 16, 46, ${(0.48 + topIntensity * 0.35).toFixed(3)})`);
+      topGrad.addColorStop(1, '#141720');
       ctx.fillStyle = topGrad;
-      ctx.fillRect(0, 0, width, clashY);
+      ctx.fillRect(0, 0, width, midY);
 
-      // 2. Paint Cobalt Bottom Territory (clashY -> height)
-      const botGrad = ctx.createLinearGradient(0, clashY, 0, height);
-      botGrad.addColorStop(0, '#1D4ED8');
-      botGrad.addColorStop(0.35, '#0B1D42');
-      botGrad.addColorStop(1, '#070F22');
+      // 2. Clean Blue Bottom Stadium Half (brightens smoothly when Blue leads or hits Fever)
+      const botIntensity = Math.min(1, 0.25 + blueMomentum * 0.55 + (blueFever ? 0.2 : 0));
+      const botGrad = ctx.createLinearGradient(0, midY, 0, height);
+      botGrad.addColorStop(0, '#141720');
+      botGrad.addColorStop(0.35, `rgba(22, 58, 138, ${(0.48 + botIntensity * 0.35).toFixed(3)})`);
+      botGrad.addColorStop(1, '#071024');
       ctx.fillStyle = botGrad;
-      ctx.fillRect(0, clashY, width, height - clashY);
+      ctx.fillRect(0, midY, width, height - midY);
 
-      // 3. Precision arena scale ticks along both outer vertical rails
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      // 3. Subtle Stadium Field Yard-Line Stripes (replaces laser rails)
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
       ctx.lineWidth = 1;
-      const tickCount = 20;
-      for (let i = 1; i < tickCount; i++) {
-        const ty = (height * i) / tickCount;
-        const len = i === 10 ? 20 : i % 5 === 0 ? 13 : 6;
+      for (let i = 1; i < 8; i++) {
+        if (i === 4) continue;
+        const sy = Math.round((height * i) / 8);
         ctx.beginPath();
-        ctx.moveTo(0, ty);
-        ctx.lineTo(len, ty);
-        ctx.moveTo(width - len, ty);
-        ctx.lineTo(width, ty);
+        ctx.moveTo(0, sy);
+        ctx.lineTo(width, sy);
         ctx.stroke();
       }
 
-      // 4. KO danger lines (14% and 86%) when KO mode is active
-      if (state.koEnabled) {
-        const koTopY = Math.round(height * 0.14);
-        const koBotY = Math.round(height * 0.86);
+      // 4. High-Speed Fever Energy Streaks on Red/Blue halves when CPM >= 250
+      if (redFever) {
         ctx.save();
-        ctx.setLineDash([8, 8]);
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = 'rgba(251, 113, 133, 0.36)';
-        ctx.beginPath();
-        ctx.moveTo(0, koTopY);
-        ctx.lineTo(width, koTopY);
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(96, 165, 250, 0.36)';
-        ctx.beginPath();
-        ctx.moveTo(0, koBotY);
-        ctx.lineTo(width, koBotY);
-        ctx.stroke();
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.22)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 7; i++) {
+          const sx = ((i * 0.14 + 0.07) * width) % width;
+          const offset = ((animClock * 420 + i * 73) % (midY + 80)) - 80;
+          const sy = midY - offset;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx, sy - 54);
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
-      // 5. High-Visibility Dynamic Clash Laser Beam + Side Emitters
-      const outerAuraColor =
-        state.displayPosition > 2
-          ? 'rgba(244, 63, 94, 0.65)'
-          : state.displayPosition < -2
-            ? 'rgba(59, 130, 246, 0.65)'
-            : 'rgba(248, 250, 252, 0.45)';
-      const innerLaserColor =
-        state.displayPosition > 2
-          ? '#FB7185'
-          : state.displayPosition < -2
-            ? '#60A5FA'
-            : '#E2E8F0';
+      if (blueFever) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(96, 165, 250, 0.22)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 7; i++) {
+          const sx = ((i * 0.14 + 0.1) * width) % width;
+          const offset = ((animClock * 420 + i * 73) % (midY + 80)) - 80;
+          const sy = midY + offset;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx, sy + 54);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
 
-      // Wide outer laser aura
-      const auraGrad = ctx.createLinearGradient(0, clashY - 46, 0, clashY + 46);
-      auraGrad.addColorStop(0, 'rgba(0,0,0,0)');
-      auraGrad.addColorStop(0.5, outerAuraColor);
-      auraGrad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = auraGrad;
-      ctx.fillRect(0, clashY - 46, width, 92);
-
-      // Tight inner plasma halo
-      const haloGrad = ctx.createLinearGradient(0, clashY - 14, 0, clashY + 14);
-      haloGrad.addColorStop(0, 'rgba(255,255,255,0)');
-      haloGrad.addColorStop(0.5, innerLaserColor);
-      haloGrad.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = haloGrad;
-      ctx.fillRect(0, clashY - 14, width, 28);
-
-      // Hot white laser core
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, clashY - 3, width, 6);
-
-      // Left & Right Laser Emitter Nozzles anchored at clashY
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath();
-      ctx.moveTo(0, clashY - 12);
-      ctx.lineTo(18, clashY);
-      ctx.lineTo(0, clashY + 12);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.moveTo(width, clashY - 12);
-      ctx.lineTo(width - 18, clashY);
-      ctx.lineTo(width, clashY + 12);
-      ctx.closePath();
-      ctx.fill();
-
-      // 6. Update & draw pooled impact shockwaves
+      // 5. Update & draw pooled tap shockwaves
       let hasActiveParticles = false;
       for (let i = 0; i < MAX_RINGS; i++) {
         const r = rings[i];
         if (!r.active) continue;
         r.radius += (r.maxRadius - r.radius) * Math.min(1, dt * 11);
-        r.alpha -= dt * (r.blocked ? 2.8 : 2.2);
+        r.alpha -= dt * (r.blocked ? 2.8 : 2.3);
         if (r.alpha <= 0.02) {
           r.active = false;
           continue;
@@ -281,7 +260,7 @@ export function ArenaCanvas({ sharedRef }: ArenaCanvasProps) {
         ctx.restore();
       }
 
-      // 7. Update & draw pooled clash sparks
+      // 6. Update & draw pooled festive tap burst sparks
       for (let i = 0; i < MAX_SPARKS; i++) {
         const s = sparks[i];
         if (!s.active) continue;
@@ -300,29 +279,28 @@ export function ArenaCanvas({ sharedRef }: ArenaCanvasProps) {
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.fillStyle = s.color;
-        ctx.fillRect(s.x - s.size / 2, s.y - s.size / 2, s.size, s.size * 2.2);
+        ctx.fillRect(s.x - s.size / 2, s.y - s.size / 2, s.size, s.size * 2);
         ctx.restore();
       }
 
-      // 8. Final-5s urgency edge frame pulse
+      // 7. Final-10s urgency edge frame pulse
       if (state.isUrgent) {
-        const pulse = 0.25 + 0.2 * Math.sin(now * 0.015);
+        const pulse = 0.22 + 0.18 * Math.sin(now * 0.014);
         ctx.strokeStyle = `rgba(245, 158, 11, ${pulse.toFixed(3)})`;
-        ctx.lineWidth = 10;
-        ctx.strokeRect(5, 5, width - 10, height - 10);
+        ctx.lineWidth = 8;
+        ctx.strokeRect(4, 4, width - 8, height - 8);
       }
 
-      const posChanged = Math.abs(state.displayPosition - lastRenderedPos) > 0.01;
-      const koChanged = state.koEnabled !== lastRenderedKo;
+      const posChanged = Math.abs(state.displayPosition - lastRenderedPos) > 0.02;
       lastRenderedPos = state.displayPosition;
-      lastRenderedKo = state.koEnabled;
 
       if (
         hasActiveParticles ||
         state.isUrgent ||
+        redFever ||
+        blueFever ||
         state.pendingImpacts.length > 0 ||
-        posChanged ||
-        koChanged
+        posChanged
       ) {
         rafId = requestAnimationFrame(drawFrame);
       } else {

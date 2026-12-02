@@ -13,6 +13,7 @@ export const CPM_WINDOW_MS = 1500;
 export const PUSH_PER_TAP = 4.0;
 export const KO_THRESHOLD = 100;
 export const TEMPO_SAMPLE_INTERVAL_SEC = 0.5;
+export const PRE_START_COUNTDOWN_MS = 2000;
 
 export function createPlayerState(id: PlayerId): PlayerRuntimeState {
   return {
@@ -42,6 +43,7 @@ export function createMatchState(
   return {
     phase: 'title',
     settings: { ...settings },
+    preStartRemainingMs: 0,
     elapsedMs: 0,
     remainingMs: durationMs,
     targetPosition: 0,
@@ -60,13 +62,20 @@ export function createMatchState(
 export function startNewMatch(
   prev: MatchState,
   overrideSettings?: Partial<MatchSettings>,
+  withCountdown = false,
 ): MatchState {
   const nextSettings: MatchSettings = {
     durationSec: overrideSettings?.durationSec ?? prev.settings.durationSec,
     koEnabled: overrideSettings?.koEnabled ?? prev.settings.koEnabled,
   };
   const next = createMatchState(nextSettings, prev.sessionScore);
-  next.phase = 'playing';
+  if (withCountdown) {
+    next.phase = 'countdown';
+    next.preStartRemainingMs = PRE_START_COUNTDOWN_MS;
+  } else {
+    next.phase = 'playing';
+    next.preStartRemainingMs = 0;
+  }
   return next;
 }
 
@@ -142,6 +151,16 @@ export function handlePointerDown(
   nowMs: number,
 ): PointerDownEventResult {
   const player = state.players[playerId];
+  if (state.phase === 'countdown') {
+    player.lastBlockedAtMs = nowMs;
+    return {
+      outcome: 'blocked',
+      player: playerId,
+      currentCpm: 0,
+      triggeredKo: false,
+      leaderChanged: false,
+    };
+  }
   if (player.activePointers.has(pointerId)) {
     return {
       outcome: 'ignored',
@@ -274,6 +293,8 @@ export function clearAllPointers(state: MatchState, nowMs: number): void {
 export interface StepResult {
   finishedByTimeout: boolean;
   countdownTickSec: number | null;
+  preStartBeepStep: 1 | null;
+  startedFromCountdown: boolean;
 }
 
 /**
@@ -285,6 +306,29 @@ export function stepMatch(
   nowMs: number,
 ): StepResult {
   const dtSec = Math.max(0, Math.min(rawDtSec, 0.05));
+
+  if (state.phase === 'countdown') {
+    const prevPreMs = state.preStartRemainingMs;
+    state.preStartRemainingMs = Math.max(0, state.preStartRemainingMs - dtSec * 1000);
+    if (state.preStartRemainingMs <= 0) {
+      state.phase = 'playing';
+      clearAllPointers(state, nowMs);
+      return {
+        finishedByTimeout: false,
+        countdownTickSec: null,
+        preStartBeepStep: null,
+        startedFromCountdown: true,
+      };
+    }
+    const preStartBeepStep: 1 | null =
+      prevPreMs > 1000 && state.preStartRemainingMs <= 1000 ? 1 : null;
+    return {
+      finishedByTimeout: false,
+      countdownTickSec: null,
+      preStartBeepStep,
+      startedFromCountdown: false,
+    };
+  }
 
   // Keep rolling CPM fresh even on title test pads
   for (const id of ['top', 'bottom'] as const) {
@@ -301,7 +345,12 @@ export function stepMatch(
   }
 
   if (state.phase !== 'playing') {
-    return { finishedByTimeout: false, countdownTickSec: null };
+    return {
+      finishedByTimeout: false,
+      countdownTickSec: null,
+      preStartBeepStep: null,
+      startedFromCountdown: false,
+    };
   }
 
   const prevWholeSec = Math.ceil(state.remainingMs / 1000);
@@ -337,10 +386,20 @@ export function stepMatch(
   if (state.remainingMs <= 0) {
     state.displayPosition = state.targetPosition;
     finalizeMatch(state, 'timeout');
-    return { finishedByTimeout: true, countdownTickSec: null };
+    return {
+      finishedByTimeout: true,
+      countdownTickSec: null,
+      preStartBeepStep: null,
+      startedFromCountdown: false,
+    };
   }
 
-  return { finishedByTimeout: false, countdownTickSec };
+  return {
+    finishedByTimeout: false,
+    countdownTickSec,
+    preStartBeepStep: null,
+    startedFromCountdown: false,
+  };
 }
 
 export function finalizeMatch(
