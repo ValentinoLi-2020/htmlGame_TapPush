@@ -2,8 +2,6 @@ import { Pause, Volume2, VolumeX } from 'lucide-react';
 import type { LeadStats } from '../game/types';
 
 interface CenterHudProps {
-  topCpm: number;
-  bottomCpm: number;
   remainingSec: number;
   lead: LeadStats;
   sessionScore: { top: number; bottom: number; draws: number };
@@ -13,9 +11,11 @@ interface CenterHudProps {
   onPause: () => void;
 }
 
+/**
+ * Compact 16-bit arcade scoreboard bar seated right above the pixel tug-of-war stage.
+ * Keeps the sky, referee starting gun, and speech bubbles 100% unobstructed.
+ */
 export function CenterHud({
-  topCpm,
-  bottomCpm,
   remainingSec,
   lead,
   sessionScore,
@@ -29,182 +29,102 @@ export function CenterHud({
   const isUrgent = isPlaying && remainingSec <= 10 && remainingSec > 0;
   const redWidthPct = lead.topTerritoryPct;
 
-  const topLeadText =
-    lead.leader === 'top'
-      ? `領先 +${lead.leadMarginPct}%`
-      : lead.leader === 'bottom'
-        ? `落後 -${lead.leadMarginPct}%`
-        : '平手 0%';
-
-  const bottomLeadText =
-    lead.leader === 'bottom'
-      ? `領先 +${lead.leadMarginPct}%`
-      : lead.leader === 'top'
-        ? `落後 -${lead.leadMarginPct}%`
-        : '平手 0%';
-
   return (
     <section
-      aria-label="對戰即時數據與優勢指標"
+      aria-label="對戰計分與優勢條"
       data-testid="center-hud"
-      className="relative z-20 w-full bg-[#10131A]/76 border-y border-white/15 px-2.5 sm:px-5 py-1.5 pointer-events-none select-none"
+      className="relative z-20 w-full bg-[#241d31] border-b-[3px] border-[#16121e] px-2 sm:px-4 py-1.5 select-none"
     >
-      <div className="max-w-[760px] mx-auto flex flex-col gap-1">
-        {/* TOP PLAYER READOUT (Rotated 180deg for tabletop opponent) */}
-        <div className="rotate-180 flex items-center justify-between gap-2 text-xs sm:text-sm">
-          <div className="flex items-baseline gap-1.5 min-w-0">
-            <span className="text-[10px] sm:text-[11px] font-semibold text-rose-300/90 whitespace-nowrap">
-              紅方
-            </span>
-            <span
-              data-testid="top-cpm"
-              className="font-mono-num text-base sm:text-xl font-bold text-white leading-none"
-            >
-              {topCpm}
-            </span>
-            <span className="text-[10px] text-slate-400 whitespace-nowrap">
-              次/分
-            </span>
-          </div>
+      <div className="max-w-[780px] mx-auto flex items-center gap-2 sm:gap-3">
+        {/* Session Score Badge (Red : Blue) */}
+        <div
+          className="flex items-center gap-1 px-2 py-1 bg-[#16121e] border-2 border-[#54476b] font-mono-num text-xs sm:text-sm shrink-0 whitespace-nowrap"
+          title="本輪累計勝場"
+        >
+          <span className="text-[#ff6b72] font-bold">紅 {sessionScore.top}</span>
+          <span className="text-slate-400">:</span>
+          <span className="text-[#6cb2ff] font-bold">藍 {sessionScore.bottom}</span>
+        </div>
 
-          <div
-            data-testid="top-lead"
-            className={`font-mono-num text-[11px] sm:text-xs font-bold whitespace-nowrap ${
-              lead.leader === 'top'
-                ? 'text-rose-400'
-                : lead.leader === 'bottom'
-                  ? 'text-slate-400'
-                  : 'text-slate-200'
-            }`}
-          >
-            {topLeadText}
-          </div>
-
-          <div className="flex items-baseline gap-1 whitespace-nowrap">
-            <span className="hidden sm:inline text-[10px] text-slate-400">剩餘</span>
-            <span
-              className={`font-mono-num text-sm sm:text-lg font-bold leading-none ${
-                isUrgent ? 'text-amber-400' : 'text-white'
-              }`}
+        {/* Pixel Tug-of-War Advantage Meter */}
+        <div className="flex-1 min-w-0">
+          <div className="relative h-6 sm:h-7 w-full bg-[#16121e] border-2 border-[#16121e] overflow-hidden shadow-[inset_0_2px_0_rgba(0,0,0,0.6)]">
+            {/* Red Left Territory */}
+            <div
+              className="absolute inset-y-0 left-0 bg-[#e8383d] transition-[width] duration-75 ease-out"
+              style={{ width: `${redWidthPct}%` }}
+            />
+            {/* Blue Right Territory */}
+            <div
+              className="absolute inset-y-0 right-0 bg-[#2f6fe0] transition-[width] duration-75 ease-out"
+              style={{ width: `${100 - redWidthPct}%` }}
+            />
+            {/* Top pixel highlight bar */}
+            <div
+              className="absolute top-0 inset-x-0 h-[3px] bg-white/25 pointer-events-none"
+              aria-hidden="true"
+            />
+            {/* Center 50% marker */}
+            <div
+              className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[2px] bg-[#16121e] z-10"
+              aria-hidden="true"
+            />
+            {/* Advantage Pointer Flag */}
+            <div
+              data-testid="advantage-pointer"
+              className="absolute top-0 bottom-0 -translate-x-1/2 flex items-center justify-center z-20 transition-[left] duration-75 ease-out"
+              style={{ left: `${redWidthPct}%` }}
             >
-              {formattedTime}s
-            </span>
+              <div className="w-3 h-full bg-[#ffe14d] border-x-2 border-[#16121e]" />
+            </div>
+
+            {/* Territory Percentage Labels */}
+            <div className="absolute inset-0 z-30 flex items-center justify-between px-2 text-[11px] sm:text-xs font-mono-num font-bold text-white drop-shadow-[1px_1px_0_#16121e]">
+              <span>{lead.topTerritoryPct}%</span>
+              <span>{lead.bottomTerritoryPct}%</span>
+            </div>
           </div>
         </div>
 
-        {/* SLIM MECHANICAL ADVANTAGE GAUGE + MUTE/PAUSE */}
-        <div className="flex items-center gap-2">
-          <div
-            className="hidden sm:flex items-center gap-1 font-mono-num text-xs text-slate-400 shrink-0 whitespace-nowrap"
-            title="本輪累計勝場"
+        {/* Pixel Timer Badge */}
+        <div
+          className={`px-2 sm:px-2.5 py-1 border-2 border-[#16121e] font-mono-num text-xs sm:text-base font-bold shrink-0 whitespace-nowrap ${
+            isUrgent
+              ? 'bg-[#e8383d] text-[#ffe14d]'
+              : 'bg-[#16121e] text-[#ffe14d]'
+          }`}
+        >
+          <span data-testid="match-timer">{formattedTime}s</span>
+        </div>
+
+        {/* Mute & Pause Pixel Buttons */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onToggleMute();
+            }}
+            aria-label={muted ? '開啟音效' : '靜音'}
+            className="pixel-btn w-8 h-8 sm:w-9 sm:h-9 bg-[#3a304d] hover:bg-[#4c3f63] text-white flex items-center justify-center cursor-pointer"
           >
-            <span className="text-rose-400 font-bold">{sessionScore.top}</span>
-            <span>:</span>
-            <span className="text-blue-400 font-bold">{sessionScore.bottom}</span>
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="relative h-5 sm:h-6 w-full rounded bg-[#090B10]/85 border border-white/15 overflow-hidden">
-              <div
-                className="absolute inset-y-0 left-0 bg-[#E11D48] transition-[width] duration-75 ease-out"
-                style={{ width: `${redWidthPct}%` }}
-              />
-              <div
-                className="absolute inset-y-0 right-0 bg-[#2563EB] transition-[width] duration-75 ease-out"
-                style={{ width: `${100 - redWidthPct}%` }}
-              />
-              <div
-                className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[2px] bg-white/45 z-10"
-                aria-hidden="true"
-              />
-              <div
-                data-testid="advantage-pointer"
-                className="absolute top-0 bottom-0 -translate-x-1/2 flex items-center justify-center z-20 transition-[left] duration-75 ease-out"
-                style={{ left: `${redWidthPct}%` }}
-              >
-                <div className="w-2.5 h-full bg-white shadow-[0_0_10px_rgba(255,255,255,0.9)] flex items-center justify-center">
-                  <div className="w-[1.5px] h-3 bg-[#0F1115]" />
-                </div>
-              </div>
-
-              <div className="absolute inset-0 z-30 flex items-center justify-between px-2 text-[10px] sm:text-xs font-mono-num font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-                <span>{lead.topTerritoryPct}%</span>
-                <span>{lead.bottomTerritoryPct}%</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1 shrink-0 pointer-events-auto">
+            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+          {isPlaying && (
             <button
               type="button"
               tabIndex={-1}
               onClick={(e) => {
                 e.currentTarget.blur();
-                onToggleMute();
+                onPause();
               }}
-              aria-label={muted ? '開啟音效' : '靜音'}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#1C212D]/90 hover:bg-[#272E3E] border border-white/15 text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
+              aria-label="暫停對戰"
+              className="pixel-btn w-8 h-8 sm:w-9 sm:h-9 bg-[#ffd23f] hover:bg-[#ffe14d] text-[#16121e] flex items-center justify-center cursor-pointer"
             >
-              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              <Pause className="w-4 h-4" />
             </button>
-            {isPlaying && (
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onPause();
-                }}
-                aria-label="暫停對戰"
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#1C212D]/90 hover:bg-[#272E3E] border border-white/15 text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <Pause className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* BOTTOM PLAYER READOUT (Upright) */}
-        <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
-          <div className="flex items-baseline gap-1.5 min-w-0">
-            <span className="text-[10px] sm:text-[11px] font-semibold text-blue-300/90 whitespace-nowrap">
-              藍方
-            </span>
-            <span
-              data-testid="bottom-cpm"
-              className="font-mono-num text-base sm:text-xl font-bold text-white leading-none"
-            >
-              {bottomCpm}
-            </span>
-            <span className="text-[10px] text-slate-400 whitespace-nowrap">
-              次/分
-            </span>
-          </div>
-
-          <div
-            data-testid="bottom-lead"
-            className={`font-mono-num text-[11px] sm:text-xs font-bold whitespace-nowrap ${
-              lead.leader === 'bottom'
-                ? 'text-blue-400'
-                : lead.leader === 'top'
-                  ? 'text-slate-400'
-                  : 'text-slate-200'
-            }`}
-          >
-            {bottomLeadText}
-          </div>
-
-          <div className="flex items-baseline gap-1 whitespace-nowrap">
-            <span className="hidden sm:inline text-[10px] text-slate-400">剩餘</span>
-            <span
-              data-testid="match-timer"
-              className={`font-mono-num text-sm sm:text-lg font-bold leading-none ${
-                isUrgent ? 'text-amber-400' : 'text-white'
-              }`}
-            >
-              {formattedTime}s
-            </span>
-          </div>
+          )}
         </div>
       </div>
     </section>

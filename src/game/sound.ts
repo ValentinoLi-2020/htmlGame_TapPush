@@ -317,6 +317,97 @@ class ArcadeSoundEngine {
     });
   }
 
+  private createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer {
+    const length = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    return buffer;
+  }
+
+  /**
+   * Sports-day starter pistol ("BANG!") — crisp highpassed crack + punchy low thump.
+   */
+  public playStartGun(): void {
+    this.scheduleWhenReady((ctx, out) => {
+      const now = ctx.currentTime;
+
+      // 1. High-energy starter pistol crack (band/highpass filtered white noise)
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.createNoiseBuffer(ctx, 0.28);
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(950, now);
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.001, now);
+      nGain.gain.linearRampToValueAtTime(0.62, now + 0.004);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      noise.connect(hp);
+      hp.connect(nGain);
+      nGain.connect(out);
+      noise.start(now);
+      noise.stop(now + 0.26);
+
+      // 2. Punchy 120 -> 40Hz percussion thump
+      const thump = ctx.createOscillator();
+      const tGain = ctx.createGain();
+      thump.type = 'triangle';
+      thump.frequency.setValueAtTime(140, now);
+      thump.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+      tGain.gain.setValueAtTime(0.001, now);
+      tGain.gain.linearRampToValueAtTime(0.68, now + 0.004);
+      tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      thump.connect(tGain);
+      tGain.connect(out);
+      thump.start(now);
+      thump.stop(now + 0.2);
+    });
+  }
+
+  /**
+   * Comical mud puddle plop/splash when the losing team slides into the center pit.
+   */
+  public playMudSplash(): void {
+    this.scheduleWhenReady((ctx, out) => {
+      const now = ctx.currentTime;
+
+      // Wet filtered splash burst
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.createNoiseBuffer(ctx, 0.34);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'bandpass';
+      lp.frequency.setValueAtTime(720, now);
+      lp.frequency.exponentialRampToValueAtTime(240, now + 0.28);
+      lp.Q.setValueAtTime(1.4, now);
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.001, now);
+      nGain.gain.linearRampToValueAtTime(0.36, now + 0.015);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      noise.connect(lp);
+      lp.connect(nGain);
+      nGain.connect(out);
+      noise.start(now);
+      noise.stop(now + 0.34);
+
+      // Cartoon "plop" bubble pitch drop
+      const plop = ctx.createOscillator();
+      const pGain = ctx.createGain();
+      plop.type = 'sine';
+      plop.frequency.setValueAtTime(340, now);
+      plop.frequency.exponentialRampToValueAtTime(110, now + 0.09);
+      plop.frequency.exponentialRampToValueAtTime(260, now + 0.17);
+      pGain.gain.setValueAtTime(0.001, now);
+      pGain.gain.linearRampToValueAtTime(0.28, now + 0.01);
+      pGain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+      plop.connect(pGain);
+      pGain.connect(out);
+      plop.start(now);
+      plop.stop(now + 0.2);
+    });
+  }
+
   /**
    * Referee starting whistle ("嘟——!") to launch the tug-of-war match.
    */
@@ -380,9 +471,9 @@ class ArcadeSoundEngine {
   }
 
   /**
-   * Sports day finish: referee triple whistle ("嘟！嘟！嘟——！") + warm victory chord.
+   * Sports day finish: referee triple whistle ("嘟！嘟！嘟——！") + crowd cheer swell + victory chord.
    */
-  public playVictory(isKo: boolean): void {
+  public playVictory(isKo: boolean, isDraw = false): void {
     this.scheduleWhenReady((ctx, out) => {
       const now = ctx.currentTime;
 
@@ -391,25 +482,47 @@ class ArcadeSoundEngine {
       this.triggerWhistle(ctx, out, now + 0.15, 0.11, 2820, 0.2);
       this.triggerWhistle(ctx, out, now + 0.3, 0.34, 2940, 0.24);
 
-      const chord = isKo
-        ? [523.25, 659.25, 783.99, 1046.5]
-        : [440.0, 554.37, 659.25, 880.0];
+      if (!isDraw) {
+        // Warm retro crowd cheer swell (bandpass filtered noise)
+        const cheer = ctx.createBufferSource();
+        cheer.buffer = this.createNoiseBuffer(ctx, 1.25);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1150, now + 0.32);
+        bp.frequency.linearRampToValueAtTime(1450, now + 0.85);
+        bp.Q.setValueAtTime(0.9, now + 0.32);
+        const cGain = ctx.createGain();
+        cGain.gain.setValueAtTime(0.001, now + 0.32);
+        cGain.gain.linearRampToValueAtTime(0.22, now + 0.56);
+        cGain.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
+        cheer.connect(bp);
+        bp.connect(cGain);
+        cGain.connect(out);
+        cheer.start(now + 0.32);
+        cheer.stop(now + 1.55);
+      }
+
+      const chord = isDraw
+        ? [392.0, 440.0, 493.88]
+        : isKo
+          ? [523.25, 659.25, 783.99, 1046.5]
+          : [440.0, 554.37, 659.25, 880.0];
 
       chord.forEach((freq, i) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = i === chord.length - 1 ? 'triangle' : 'sine';
-        const t = now + 0.28 + i * 0.055;
+        osc.type = i === chord.length - 1 ? 'triangle' : 'square';
+        const t = now + 0.32 + i * 0.06;
         osc.frequency.setValueAtTime(freq, t);
 
         gain.gain.setValueAtTime(0.001, t);
-        gain.gain.linearRampToValueAtTime(0.24, t + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+        gain.gain.linearRampToValueAtTime(osc.type === 'square' ? 0.11 : 0.2, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.52);
 
         osc.connect(gain);
         gain.connect(out);
         osc.start(t);
-        osc.stop(t + 0.5);
+        osc.stop(t + 0.55);
       });
     });
   }
