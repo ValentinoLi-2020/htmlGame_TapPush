@@ -1,17 +1,27 @@
-import type { PointerEvent } from 'react';
+import { useEffect, useRef, type PointerEvent } from 'react';
+import {
+  drawAvatar,
+  type EyeKind,
+  type MouthKind,
+} from '../game/pixelArt';
 import type { PlayerId } from '../game/types';
 
 interface PlayerPadProps {
   player: PlayerId;
+  rotated: boolean;
   isPressed: boolean;
   isBlockedFlash: boolean;
+  cpm: number;
+  leadText: string;
+  isLeading: boolean;
+  isLosingHard: boolean;
   validTaps: number;
   blockedTaps: number;
   territoryPct: number;
   isPlaying: boolean;
   isCountdown: boolean;
   preStartSec: number;
-  isTitleDemo: boolean;
+  winner: PlayerId | 'draw' | null;
   onPadPointerDown: (
     player: PlayerId,
     pointerId: number,
@@ -21,17 +31,54 @@ interface PlayerPadProps {
   onPadPointerUp: (player: PlayerId, pointerId: number) => void;
 }
 
+function PixelAvatar({
+  team,
+  eye,
+  mouth,
+}: {
+  team: PlayerId;
+  eye: EyeKind;
+  mouth: MouthKind;
+}) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, 20, 20);
+    ctx.imageSmoothingEnabled = false;
+    drawAvatar(ctx, team, eye, mouth);
+  }, [team, eye, mouth]);
+
+  return (
+    <canvas
+      ref={ref}
+      width={20}
+      height={20}
+      className="w-10 h-10 sm:w-12 sm:h-12 pixelated shrink-0 bg-[#fff5e4] border-2 border-[#16121e]"
+      aria-hidden="true"
+    />
+  );
+}
+
 export function PlayerPad({
   player,
+  rotated,
   isPressed,
   isBlockedFlash,
+  cpm,
+  leadText,
+  isLeading,
+  isLosingHard,
   validTaps,
   blockedTaps,
   territoryPct,
   isPlaying,
   isCountdown,
   preStartSec,
-  isTitleDemo,
+  winner,
   onPadPointerDown,
   onPadPointerUp,
 }: PlayerPadProps) {
@@ -58,37 +105,91 @@ export function PlayerPad({
     onPadPointerUp(player, e.pointerId);
   };
 
+  // Pick live kaomoji avatar expression matching the stage athlete
+  let eye: EyeKind = 'ready';
+  let mouth: MouthKind = 'omega';
+  if (winner !== null) {
+    if (winner === 'draw') {
+      eye = 'tired';
+      mouth = 'flat';
+    } else if (winner === player) {
+      eye = 'happy';
+      mouth = 'happy';
+    } else {
+      eye = 'spiral';
+      mouth = 'open';
+    }
+  } else if (isBlockedFlash) {
+    eye = 'blocked';
+    mouth = 'flat';
+  } else if (isPlaying && isLosingHard) {
+    eye = 'tears';
+    mouth = 'open';
+  } else if (isPlaying && cpm >= 250 && isPressed) {
+    eye = 'fever';
+    mouth = 'grit';
+  } else if (isPlaying && isPressed) {
+    eye = 'angry';
+    mouth = 'grit';
+  }
+
+  // Red team stands on screen-LEFT; Blue team stands on screen-RIGHT.
+  // When top pad is rotated 180°, local '▶' points screen-LEFT!
+  const arrowGlyph = isTop ? (rotated ? '▶' : '◀') : '▶';
+
   const theme = isTop
     ? {
-        label: '紅方 · 玩家 1',
+        teamLabel: '紅隊（左邊）',
         ariaLabel: '紅方點擊區（上方玩家）',
         keyHint: 'W 鍵',
         padReleased:
-          'bg-[#BE123C]/90 border-[#FDA4AF]/75 shadow-[0_10px_0_#6B0820,0_16px_28px_rgba(0,0,0,0.45)] text-white',
+          'bg-[#d93038] border-[#16121e] shadow-[inset_0_4px_0_#ff8f86,inset_0_-4px_0_#911822,0_7px_0_#16121e] text-white',
         padCountdown:
-          'bg-[#881337]/85 border-amber-300/70 shadow-[0_6px_0_#4C0519,0_12px_22px_rgba(0,0,0,0.4)] text-white/95',
+          'bg-[#9e222b] border-[#16121e] shadow-[inset_0_3px_0_#ffd23f,0_5px_0_#16121e] text-amber-100',
         padPressed:
-          'bg-[#F43F5E] border-white shadow-[0_2px_0_#881337,inset_0_4px_14px_rgba(255,255,255,0.35)] text-white translate-y-[8px]',
-        accentText: 'text-rose-100',
-        statusReleasedBg: 'text-rose-100/85',
-        statusPressedBg: 'text-white',
+          'bg-[#ff4b52] border-[#16121e] shadow-[inset_0_4px_0_#b51c26,0_1px_0_#16121e] text-white translate-y-[6px]',
+        badgeBg: 'bg-[#8f1822]',
       }
     : {
-        label: '藍方 · 玩家 2',
+        teamLabel: '藍隊（右邊）',
         ariaLabel: '藍方點擊區（下方玩家）',
         keyHint: '↑ / 空白鍵',
         padReleased:
-          'bg-[#1D4ED8]/90 border-[#93C5FD]/75 shadow-[0_10px_0_#112A6E,0_16px_28px_rgba(0,0,0,0.45)] text-white',
+          'bg-[#2a65d4] border-[#16121e] shadow-[inset_0_4px_0_#8fc4ff,inset_0_-4px_0_#183a87,0_7px_0_#16121e] text-white',
         padCountdown:
-          'bg-[#1E3A8A]/85 border-amber-300/70 shadow-[0_6px_0_#172554,0_12px_22px_rgba(0,0,0,0.4)] text-white/95',
+          'bg-[#1e4394] border-[#16121e] shadow-[inset_0_3px_0_#ffd23f,0_5px_0_#16121e] text-amber-100',
         padPressed:
-          'bg-[#3B82F6] border-white shadow-[0_2px_0_#1E3A8A,inset_0_4px_14px_rgba(255,255,255,0.35)] text-white translate-y-[8px]',
-        accentText: 'text-blue-100',
-        statusReleasedBg: 'text-blue-100/85',
-        statusPressedBg: 'text-white',
+          'bg-[#4084ff] border-[#16121e] shadow-[inset_0_4px_0_#1a3f99,0_1px_0_#16121e] text-white translate-y-[6px]',
+        badgeBg: 'bg-[#173780]',
       };
 
-  const countdownHeadline = preStartSec > 1 ? '各就各位' : '預備——';
+  const isFever = isPlaying && cpm >= 250 && isPressed;
+  const countdownHeadline = preStartSec > 1 ? '各就各位！' : '預備——！';
+
+  let headline = '拍下去拉！';
+  let subHint = '拍一下拉一下 · 放開換把';
+  if (winner !== null) {
+    headline =
+      winner === 'draw'
+        ? '平手！( - _ - )'
+        : winner === player
+          ? '耶！贏啦！( ≧▽≦ )'
+          : '掉進泥坑啦 (@ Д @)';
+    subHint = '等待結算畫面…';
+  } else if (isCountdown) {
+    headline = countdownHeadline;
+    subHint = isBlockedFlash ? '偷跑啦！等裁判開槍！' : '手放好 · 聽槍聲再猛拍！';
+  } else if (isBlockedFlash) {
+    headline = '先放開手！( °_°; )!';
+    subHint = '單鍵鎖定：手還沒放開不能連按喔';
+  } else if (isFever) {
+    headline = '爆氣猛拉！╬';
+    subHint = '火力全開！放開立刻再拍！';
+  } else if (isPressed) {
+    headline = '用力拉！( ◣皿◢ )';
+    subHint = '拉住囉！快放開換把再拉';
+  }
+
   const padVisualClass = isCountdown
     ? theme.padCountdown
     : isPressed
@@ -109,164 +210,80 @@ export function PlayerPad({
       onPointerUp={handlePointerUpOrCancel}
       onPointerCancel={handlePointerUpOrCancel}
       onLostPointerCapture={handlePointerUpOrCancel}
-      style={{
-        paddingBottom: isTop
-          ? 'max(46px, calc(env(safe-area-inset-top, 0px) + 32px))'
-          : 'max(46px, calc(env(safe-area-inset-bottom, 0px) + 32px))',
-      }}
-      className={`relative w-full h-full flex flex-col items-center justify-end pt-2.5 sm:pt-4 px-2.5 sm:px-5 outline-none focus-visible:ring-4 focus-visible:ring-amber-400 cursor-pointer touch-none select-none ${
-        isTop ? 'rotate-180' : ''
+      className={`relative w-full h-full flex items-center justify-center px-3.5 sm:px-7 py-2 sm:py-3 outline-none focus-visible:ring-4 focus-visible:ring-[#ffd23f] cursor-pointer touch-none select-none ${
+        rotated ? 'rotate-180' : ''
       }`}
     >
-      {/* Tactile Arcade Mechanical Push-Plate */}
+      {/* Chunky 16-bit Pixel Push-Plate */}
       <div
-        className={`arcade-pad relative w-full max-w-[540px] h-full max-h-[220px] sm:max-h-[280px] min-h-[120px] rounded-2xl border-2 flex flex-col items-center justify-between px-3.5 sm:px-6 py-3 sm:py-4 pointer-events-none ${padVisualClass} ${
-          isBlockedFlash ? 'animate-blocked-shake ring-4 ring-amber-400' : ''
+        className={`arcade-pad relative w-full max-w-[600px] h-full max-h-[210px] min-h-[104px] border-[3px] flex flex-col justify-between px-3 sm:px-5 py-2 sm:py-3 pointer-events-none ${padVisualClass} ${
+          isBlockedFlash ? 'animate-blocked-shake ring-4 ring-[#ffd23f]' : ''
         }`}
       >
-        {/* Top Row: Player Identity & Tap Counter */}
-        <div className="w-full flex items-center justify-between text-[11px] sm:text-sm font-medium tracking-wide gap-2">
-          <span className="font-bold text-white whitespace-nowrap truncate">
-            {theme.label}
-          </span>
-          <div className="flex items-center gap-1.5 font-mono-num text-white/90 whitespace-nowrap shrink-0">
-            <span>
-              {isCountdown
-                ? `倒數 ${Math.max(1, Math.ceil(preStartSec))}s`
-                : isPlaying
-                  ? `${validTaps} 次`
-                  : isTitleDemo
-                    ? '手感測試'
-                    : `${validTaps} 次`}
-            </span>
-            <span aria-hidden="true" className="opacity-45">
-              ·
-            </span>
-            <span>{territoryPct}%</span>
-          </div>
-        </div>
-
-        {/* Center Mechanical Switch State Signifier (Unmistakable Press vs Release vs Ready) */}
-        <div className="flex flex-col items-center justify-center gap-1.5 my-auto">
-          <div className="flex items-center gap-2 sm:gap-3">
-            {!isCountdown && (
-              <svg
-                viewBox="0 0 36 36"
-                className="w-7 h-7 sm:w-10 sm:h-10 shrink-0"
-                aria-hidden="true"
+        {/* Top Row: Avatar + Team Direction + Live CPM & Lead */}
+        <div className="w-full flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <PixelAvatar team={player} eye={eye} mouth={mouth} />
+            <div className="flex flex-col items-start min-w-0 leading-tight">
+              <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-white whitespace-nowrap">
+                <span>{theme.teamLabel}</span>
+                <span
+                  className="inline-flex items-center justify-center px-1.5 py-0.5 text-[11px] bg-[#ffd23f] text-[#16121e] border-2 border-[#16121e]"
+                  aria-hidden="true"
+                >
+                  {arrowGlyph}
+                </span>
+              </div>
+              <span
+                data-testid={`${player}-lead`}
+                className={`text-[11px] sm:text-xs font-mono-num mt-0.5 whitespace-nowrap ${
+                  isLeading ? 'text-[#ffe14d]' : 'text-white/85'
+                }`}
               >
-                {isPressed ? (
-                  <>
-                    <rect
-                      x="4"
-                      y="22"
-                      width="28"
-                      height="9"
-                      rx="3"
-                      fill="rgba(15,17,21,0.45)"
-                    />
-                    <rect
-                      x="6"
-                      y="15"
-                      width="24"
-                      height="12"
-                      rx="3"
-                      fill="#FFFFFF"
-                    />
-                    <path
-                      d="M18 5 L18 12 M13 9 L18 13.5 L23 9"
-                      stroke="#FFFFFF"
-                      strokeWidth="2.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      fill="none"
-                    />
-                  </>
-                ) : (
-                  <>
-                    <rect
-                      x="4"
-                      y="23"
-                      width="28"
-                      height="8"
-                      rx="3"
-                      fill="rgba(15,17,21,0.4)"
-                    />
-                    <rect
-                      x="6"
-                      y="9"
-                      width="24"
-                      height="15"
-                      rx="3"
-                      fill="rgba(255,255,255,0.22)"
-                      stroke="#FFFFFF"
-                      strokeWidth="2.2"
-                    />
-                    <path
-                      d="M18 20 L18 13 M13 16 L18 12 L23 16"
-                      stroke="#FFFFFF"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      fill="none"
-                    />
-                  </>
-                )}
-              </svg>
-            )}
-            <span
-              className={`font-display text-2xl sm:text-5xl font-extrabold tracking-tight leading-none whitespace-nowrap ${
-                isCountdown ? 'text-amber-200' : ''
-              }`}
+                {leadText}
+              </span>
+            </div>
+          </div>
+
+          {/* Live CPM & Taps badge */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div
+              className={`px-2 py-1 border-2 border-[#16121e] ${theme.badgeBg} flex items-baseline gap-1`}
             >
-              {isCountdown
-                ? countdownHeadline
-                : isPressed
-                  ? '施力猛拉中'
-                  : '點擊拉繩'}
-            </span>
-          </div>
-
-          <div className="h-4 sm:h-5 flex items-center justify-center max-w-full">
-            {isCountdown ? (
               <span
-                className={`text-[11px] sm:text-sm font-bold tracking-wide whitespace-nowrap truncate ${
-                  isBlockedFlash ? 'text-amber-300' : 'text-amber-100/90'
-                }`}
+                data-testid={`${player}-cpm`}
+                className="font-mono-num text-base sm:text-2xl font-bold text-[#ffe14d] leading-none"
               >
-                {isBlockedFlash
-                  ? '等待裁判哨音！請勿偷跑'
-                  : preStartSec > 1
-                    ? '雙手就位 · 等待吹哨開戰'
-                    : '即將吹哨 · 準備全力開拉'}
+                {cpm}
               </span>
-            ) : isBlockedFlash ? (
-              <span className="text-[11px] sm:text-sm font-bold text-amber-200 tracking-wide whitespace-nowrap truncate">
-                單鍵鎖定：請先完全放開再拉
+              <span className="text-[10px] sm:text-xs text-white/85 whitespace-nowrap">
+                次/分
               </span>
-            ) : (
-              <span
-                className={`text-[11px] sm:text-sm font-semibold tracking-wide whitespace-nowrap truncate ${
-                  isPressed ? theme.statusPressedBg : theme.statusReleasedBg
-                }`}
-              >
-                {isPressed
-                  ? '已發力拉扯 · 放開換把再拉'
-                  : '雙手待命 · 輪流放開點擊'}
-              </span>
-            )}
+            </div>
           </div>
         </div>
 
-        {/* Bottom Row: Subtle mechanical control hint & blocked count */}
-        <div className="w-full flex items-center justify-between text-[10px] sm:text-xs text-white/75 gap-2">
+        {/* Center Headline (Huge Kid-Readable Action Cue) */}
+        <div className="flex flex-col items-center justify-center my-auto py-0.5">
+          <span
+            className={`font-pixel text-xl sm:text-4xl font-bold tracking-wide leading-tight whitespace-nowrap drop-shadow-[2px_2px_0_#16121e] ${
+              isCountdown || isBlockedFlash || isFever ? 'text-[#ffe14d]' : 'text-white'
+            }`}
+          >
+            {headline}
+          </span>
+          <span className="text-[11px] sm:text-xs text-white/90 truncate max-w-full mt-0.5 drop-shadow-[1px_1px_0_#16121e]">
+            {subHint}
+          </span>
+        </div>
+
+        {/* Bottom Row: Key Hint & Tap Counter */}
+        <div className="w-full flex items-center justify-between text-[10px] sm:text-xs text-white/85 gap-2">
           <span className="whitespace-nowrap">鍵盤 {theme.keyHint}</span>
           <span className="font-mono-num whitespace-nowrap">
             {isCountdown
-              ? '哨響解鎖'
-              : blockedTaps > 0
-                ? `未釋放攔截 ${blockedTaps}`
-                : '單鍵即時偵測'}
+              ? `倒數 ${Math.max(1, Math.ceil(preStartSec))} 秒`
+              : `${validTaps} 次 · ${territoryPct}%${blockedTaps > 0 ? ` · 鎖住 ${blockedTaps}` : ''}`}
           </span>
         </div>
       </div>

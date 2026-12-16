@@ -7,11 +7,11 @@ import { CenterHud } from './components/CenterHud';
 import { PauseModal } from './components/PauseModal';
 import { PlayerPad } from './components/PlayerPad';
 import { ResultsModal } from './components/ResultsModal';
-import { TitleOverlay } from './components/TitleOverlay';
 import {
-  TugOfWarTrack,
-  type TugTrackSharedState,
-} from './components/TugOfWarTrack';
+  StageCanvas,
+  type StageSharedState,
+} from './components/StageCanvas';
+import { TitleOverlay } from './components/TitleOverlay';
 import {
   clearAllPointers,
   computeLeadStats,
@@ -36,6 +36,7 @@ interface HudSnapshot {
   settings: MatchSettings;
   preStartSec: number;
   remainingSec: number;
+  displayPosition: number;
   topPressed: boolean;
   bottomPressed: boolean;
   topBlockedFlash: boolean;
@@ -54,6 +55,7 @@ interface HudSnapshot {
 const KEY_POINTER_BASE = -1000;
 const TOP_KEYS = new Set(['KeyW', 'KeyA', 'KeyQ']);
 const BOTTOM_KEYS = new Set(['ArrowUp', 'Space', 'KeyL']);
+const FACE_TO_FACE_STORAGE_KEY = 'tap-push-face-to-face';
 
 function readInitialQueryOptions(): { autostart: boolean; durationSec: number } {
   if (typeof window === 'undefined') {
@@ -69,6 +71,22 @@ function readInitialQueryOptions(): { autostart: boolean; durationSec: number } 
   return { autostart, durationSec };
 }
 
+function readInitialFaceToFace(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const saved = window.localStorage.getItem(FACE_TO_FACE_STORAGE_KEY);
+    if (saved === '1') return true;
+    if (saved === '0') return false;
+  } catch {
+    // Ignore storage restriction
+  }
+  try {
+    return window.matchMedia('(pointer: coarse)').matches;
+  } catch {
+    return true;
+  }
+}
+
 function buildHudSnapshot(state: MatchState, nowMs: number): HudSnapshot {
   const lead = computeLeadStats(state.displayPosition);
   return {
@@ -76,6 +94,7 @@ function buildHudSnapshot(state: MatchState, nowMs: number): HudSnapshot {
     settings: { ...state.settings },
     preStartSec: state.preStartRemainingMs / 1000,
     remainingSec: state.remainingMs / 1000,
+    displayPosition: state.displayPosition,
     topPressed: state.players.top.isPressed,
     bottomPressed: state.players.bottom.isPressed,
     topBlockedFlash:
@@ -119,17 +138,31 @@ export default function App() {
     requestDraw: () => {},
   });
 
-  const tugTrackSharedRef = useRef<TugTrackSharedState>({
-    displayPosition: 0,
-    topPressed: false,
-    bottomPressed: false,
-    topCpm: 0,
-    bottomCpm: 0,
-    topBlockedAtMs: -1,
-    bottomBlockedAtMs: -1,
-    koEnabled: true,
-    isPlaying: false,
-    isCountdown: false,
+  const stageSharedRef = useRef<StageSharedState>({
+    phase: matchRef.current.phase,
+    preStartRemainingMs: matchRef.current.preStartRemainingMs,
+    remainingMs: matchRef.current.remainingMs,
+    displayPosition: matchRef.current.displayPosition,
+    koEnabled: matchRef.current.settings.koEnabled,
+    teams: {
+      top: {
+        pressed: false,
+        cpm: 0,
+        lastPressAtMs: -1,
+        lastReleaseAtMs: -1,
+        lastBlockedAtMs: -1,
+      },
+      bottom: {
+        pressed: false,
+        cpm: 0,
+        lastPressAtMs: -1,
+        lastReleaseAtMs: -1,
+        lastBlockedAtMs: -1,
+      },
+    },
+    winner: null,
+    startedAtMs: 0,
+    endedAtMs: 0,
     pendingPulls: [],
     requestDraw: () => {},
   });
@@ -137,6 +170,8 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(() =>
     buildHudSnapshot(matchRef.current, performance.now()),
   );
+  const [faceToFace, setFaceToFace] = useState<boolean>(readInitialFaceToFace);
+  const [resultsVisible, setResultsVisible] = useState(false);
   const [muted, setMuted] = useState(false);
   const [goFlashKey, setGoFlashKey] = useState(0);
   const [fullscreenSupported] = useState(() =>
@@ -159,17 +194,25 @@ export default function App() {
       state.remainingMs <= 10000 &&
       state.remainingMs > 0;
 
-    tugTrackSharedRef.current.displayPosition = state.displayPosition;
-    tugTrackSharedRef.current.topPressed = state.players.top.isPressed;
-    tugTrackSharedRef.current.bottomPressed = state.players.bottom.isPressed;
-    tugTrackSharedRef.current.topCpm = state.players.top.currentCpm;
-    tugTrackSharedRef.current.bottomCpm = state.players.bottom.currentCpm;
-    tugTrackSharedRef.current.topBlockedAtMs = state.players.top.lastBlockedAtMs;
-    tugTrackSharedRef.current.bottomBlockedAtMs =
-      state.players.bottom.lastBlockedAtMs;
-    tugTrackSharedRef.current.koEnabled = state.settings.koEnabled;
-    tugTrackSharedRef.current.isPlaying = state.phase === 'playing';
-    tugTrackSharedRef.current.isCountdown = state.phase === 'countdown';
+    const st = stageSharedRef.current;
+    st.phase = state.phase;
+    st.preStartRemainingMs = state.preStartRemainingMs;
+    st.remainingMs = state.remainingMs;
+    st.displayPosition = state.displayPosition;
+    st.koEnabled = state.settings.koEnabled;
+    st.winner = state.result?.winner ?? null;
+
+    st.teams.top.pressed = state.players.top.isPressed;
+    st.teams.top.cpm = state.players.top.currentCpm;
+    st.teams.top.lastPressAtMs = state.players.top.lastPressAtMs;
+    st.teams.top.lastReleaseAtMs = state.players.top.lastReleaseAtMs;
+    st.teams.top.lastBlockedAtMs = state.players.top.lastBlockedAtMs;
+
+    st.teams.bottom.pressed = state.players.bottom.isPressed;
+    st.teams.bottom.cpm = state.players.bottom.currentCpm;
+    st.teams.bottom.lastPressAtMs = state.players.bottom.lastPressAtMs;
+    st.teams.bottom.lastReleaseAtMs = state.players.bottom.lastReleaseAtMs;
+    st.teams.bottom.lastBlockedAtMs = state.players.bottom.lastBlockedAtMs;
   }, []);
 
   const syncHudImmediate = useCallback(() => {
@@ -177,7 +220,7 @@ export default function App() {
     const state = matchRef.current;
     syncSharedVisualRefs(state);
     canvasSharedRef.current.requestDraw();
-    tugTrackSharedRef.current.requestDraw();
+    stageSharedRef.current.requestDraw();
     setHud(buildHudSnapshot(state, now));
   }, [syncSharedVisualRefs]);
 
@@ -185,6 +228,23 @@ export default function App() {
   useEffect(() => {
     document.body.dataset.state = hud.phase;
   }, [hud.phase]);
+
+  // Play ~1.6s finale cinematic (referee whistle, mud splash, victory cheer) before showing ResultsModal
+  useEffect(() => {
+    if (hud.phase !== 'gameover' || !hud.result) {
+      setResultsVisible(false);
+      return;
+    }
+    const isDraw = hud.result.winner === 'draw';
+    const splashTimer = !isDraw
+      ? window.setTimeout(() => soundEngine.playMudSplash(), 350)
+      : undefined;
+    const modalTimer = window.setTimeout(() => setResultsVisible(true), 1600);
+    return () => {
+      if (splashTimer !== undefined) window.clearTimeout(splashTimer);
+      window.clearTimeout(modalTimer);
+    };
+  }, [hud.phase, hud.result]);
 
   // Reliably unlock iOS / iPhone Safari Web Audio on trusted touch/click gestures
   useEffect(() => {
@@ -235,9 +295,13 @@ export default function App() {
     clearAllPointers(matchRef.current, now);
     matchRef.current = startNewMatch(matchRef.current, undefined, true);
     canvasSharedRef.current.pendingImpacts.length = 0;
-    tugTrackSharedRef.current.pendingPulls.length = 0;
+    stageSharedRef.current.pendingPulls.length = 0;
+    stageSharedRef.current.startedAtMs = 0;
+    stageSharedRef.current.endedAtMs = 0;
+    stageSharedRef.current.winner = null;
+    setResultsVisible(false);
     document.body.dataset.state = 'countdown';
-    // Play initial "各就各位" ready cue; actual referee whistle blows 2s later!
+    // Play initial "各就各位" ready cue; starter pistol fires 2s later!
     soundEngine.playReadyBeep(2);
     syncHudImmediate();
   }, [syncHudImmediate]);
@@ -264,6 +328,10 @@ export default function App() {
     const prev = matchRef.current;
     clearAllPointers(prev, performance.now());
     matchRef.current = createMatchState(prev.settings, prev.sessionScore);
+    stageSharedRef.current.startedAtMs = 0;
+    stageSharedRef.current.endedAtMs = 0;
+    stageSharedRef.current.winner = null;
+    setResultsVisible(false);
     document.body.dataset.state = 'title';
     syncHudImmediate();
   }, [syncHudImmediate]);
@@ -283,6 +351,18 @@ export default function App() {
     state.settings.koEnabled = !state.settings.koEnabled;
     syncHudImmediate();
   }, [syncHudImmediate]);
+
+  const handleToggleFaceToFace = useCallback(() => {
+    setFaceToFace((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(FACE_TO_FACE_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  }, []);
 
   const handleResetSession = useCallback(() => {
     matchRef.current.sessionScore = { top: 0, bottom: 0, draws: 0 };
@@ -340,14 +420,16 @@ export default function App() {
           yNorm,
           blocked: false,
         });
-        tugTrackSharedRef.current.pendingPulls.push(player);
+        stageSharedRef.current.pendingPulls.push(player);
         if (res.leaderChanged) {
           soundEngine.playLeadFlip();
         }
         if (res.triggeredKo) {
           clearAllPointers(state, now);
+          stageSharedRef.current.endedAtMs = now;
+          stageSharedRef.current.winner = state.result?.winner ?? null;
           document.body.dataset.state = 'gameover';
-          soundEngine.playVictory(true);
+          soundEngine.playVictory(true, state.result?.winner === 'draw');
         }
         syncHudImmediate();
       } else if (res.outcome === 'blocked') {
@@ -400,7 +482,7 @@ export default function App() {
     [processUp],
   );
 
-  // Run simulation loop strictly during pre-start countdown or active playing (0% idle CPU otherwise)
+  // Run simulation loop strictly during pre-start countdown or active playing
   useEffect(() => {
     if (hud.phase !== 'playing' && hud.phase !== 'countdown') return;
 
@@ -427,10 +509,11 @@ export default function App() {
 
       if (stepRes.startedFromCountdown) {
         document.body.dataset.state = 'playing';
-        soundEngine.playStartBurst();
+        stageSharedRef.current.startedAtMs = now;
+        soundEngine.playStartGun();
         setGoFlashKey((k) => k + 1);
         canvasSharedRef.current.requestDraw();
-        tugTrackSharedRef.current.requestDraw();
+        stageSharedRef.current.requestDraw();
         setHud(buildHudSnapshot(state, now));
         rafId = requestAnimationFrame(tick);
         return;
@@ -441,7 +524,6 @@ export default function App() {
         canvasSharedRef.current.isUrgent
       ) {
         canvasSharedRef.current.requestDraw();
-        tugTrackSharedRef.current.requestDraw();
       }
 
       if (stepRes.countdownTickSec !== null) {
@@ -450,11 +532,13 @@ export default function App() {
 
       if (stepRes.finishedByTimeout) {
         clearAllPointers(state, now);
+        stageSharedRef.current.endedAtMs = now;
+        stageSharedRef.current.winner = state.result?.winner ?? null;
         document.body.dataset.state = 'gameover';
-        soundEngine.playVictory(false);
+        soundEngine.playVictory(false, state.result?.winner === 'draw');
         syncSharedVisualRefs(state);
         canvasSharedRef.current.requestDraw();
-        tugTrackSharedRef.current.requestDraw();
+        stageSharedRef.current.requestDraw();
         setHud(buildHudSnapshot(state, now));
         return;
       }
@@ -511,10 +595,10 @@ export default function App() {
       if (state.phase === 'playing' || state.phase === 'countdown') {
         if (TOP_KEYS.has(e.code)) {
           e.preventDefault();
-          processDown('top', codeToPointerId(e.code), 0.5, 0.24);
+          processDown('top', codeToPointerId(e.code), 0.35, 0.22);
         } else if (BOTTOM_KEYS.has(e.code)) {
           e.preventDefault();
-          processDown('bottom', codeToPointerId(e.code), 0.5, 0.76);
+          processDown('bottom', codeToPointerId(e.code), 0.65, 0.78);
         }
       }
     };
@@ -552,81 +636,123 @@ export default function App() {
     syncHudImmediate,
   ]);
 
-  const showArenaControls = hud.phase !== 'title';
+  const topLeadText =
+    hud.lead.leader === 'top'
+      ? `領先 +${hud.lead.leadMarginPct}%`
+      : hud.lead.leader === 'bottom'
+        ? `落後 -${hud.lead.leadMarginPct}%`
+        : '平手 0%';
+
+  const bottomLeadText =
+    hud.lead.leader === 'bottom'
+      ? `領先 +${hud.lead.leadMarginPct}%`
+      : hud.lead.leader === 'top'
+        ? `落後 -${hud.lead.leadMarginPct}%`
+        : '平手 0%';
+
+  const winnerForPads = hud.phase === 'gameover' ? (hud.result?.winner ?? null) : null;
 
   return (
-    <main className="relative w-full h-[100dvh] overflow-hidden flex flex-row bg-[#0F1115]">
-      {/* Event-Driven 60 FPS VFX & Sports Stadium Backdrop Canvas */}
+    <main className="relative w-full h-[100dvh] overflow-hidden flex flex-col bg-[#16121e]">
+      {/* Transparent Event-Driven 60 FPS Pixel VFX Overlay */}
       <ArenaCanvas sharedRef={canvasSharedRef} />
 
-      {/* Active Gameplay Split Arena: Main Tap Column + Right Live Tug-of-War Track */}
-      {showArenaControls && (
-        <>
-          <div className="relative z-10 flex-1 min-w-0 h-full flex flex-col justify-between">
-            {/* TOP PLAYER HALF (Red / Rotated 180° for tabletop opponent) */}
-            <div className="flex-1 min-h-0 w-full">
-              <PlayerPad
-                player="top"
-                isPressed={hud.topPressed}
-                isBlockedFlash={hud.topBlockedFlash}
-                validTaps={hud.topTaps}
-                blockedTaps={hud.topBlocked}
-                territoryPct={hud.lead.topTerritoryPct}
-                isPlaying={hud.phase === 'playing'}
-                isCountdown={hud.phase === 'countdown'}
-                preStartSec={hud.preStartSec}
-                isTitleDemo={false}
-                onPadPointerDown={onPadPointerDown}
-                onPadPointerUp={onPadPointerUp}
-              />
-            </div>
+      {/* Top Kid-Safe Non-Clickable Edge Guard (protects system notification/gesture bar) */}
+      <div className="edge-guard-frame edge-guard-top" aria-hidden="true">
+        <span
+          className={`text-[10px] tracking-widest text-[#d4c8e8]/75 font-pixel ${
+            faceToFace ? 'rotate-180' : ''
+          }`}
+        >
+          ▲ 安全護框 · 手指請放紅框內 ▲
+        </span>
+      </div>
 
-            {/* LIGHTWEIGHT SEMI-TRANSPARENT CENTER TELEMETRY STRIP */}
-            <CenterHud
-              topCpm={hud.topCpm}
-              bottomCpm={hud.bottomCpm}
-              remainingSec={hud.remainingSec}
-              lead={hud.lead}
-              sessionScore={hud.sessionScore}
-              muted={muted}
-              isPlaying={hud.phase === 'playing'}
-              onToggleMute={handleToggleMute}
-              onPause={handlePause}
-            />
+      {/* TOP PLAYER PAD ZONE (Red / Left Team) */}
+      <div className="relative z-10 flex-1 min-h-0 w-full flex items-center justify-center bg-[#3b1521]">
+        <PlayerPad
+          player="top"
+          rotated={faceToFace}
+          isPressed={hud.topPressed}
+          isBlockedFlash={hud.topBlockedFlash}
+          cpm={hud.topCpm}
+          leadText={topLeadText}
+          isLeading={hud.lead.leader === 'top'}
+          isLosingHard={hud.displayPosition < -18}
+          validTaps={hud.topTaps}
+          blockedTaps={hud.topBlocked}
+          territoryPct={hud.lead.topTerritoryPct}
+          isPlaying={hud.phase === 'playing'}
+          isCountdown={hud.phase === 'countdown'}
+          preStartSec={hud.preStartSec}
+          winner={winnerForPads}
+          onPadPointerDown={onPadPointerDown}
+          onPadPointerUp={onPadPointerUp}
+        />
+      </div>
 
-            {/* BOTTOM PLAYER HALF (Blue / Upright) */}
-            <div className="flex-1 min-h-0 w-full">
-              <PlayerPad
-                player="bottom"
-                isPressed={hud.bottomPressed}
-                isBlockedFlash={hud.bottomBlockedFlash}
-                validTaps={hud.bottomTaps}
-                blockedTaps={hud.bottomBlocked}
-                territoryPct={hud.lead.bottomTerritoryPct}
-                isPlaying={hud.phase === 'playing'}
-                isCountdown={hud.phase === 'countdown'}
-                preStartSec={hud.preStartSec}
-                isTitleDemo={false}
-                onPadPointerDown={onPadPointerDown}
-                onPadPointerUp={onPadPointerUp}
-              />
-            </div>
-          </div>
+      {/* MIDDLE MAIN STAGE: Pixel Scoreboard Bar + 16-bit Tug-of-War Field */}
+      <section className="relative z-10 w-full shrink-0 flex flex-col border-y-[3px] border-[#16121e] bg-[#16121e]">
+        <CenterHud
+          remainingSec={hud.remainingSec}
+          lead={hud.lead}
+          sessionScore={hud.sessionScore}
+          muted={muted}
+          isPlaying={hud.phase === 'playing'}
+          onToggleMute={handleToggleMute}
+          onPause={handlePause}
+        />
+        <div
+          className="w-full"
+          style={{
+            height: faceToFace
+              ? 'clamp(150px, min(40dvh, 56vw, calc(100dvh - 340px)), 460px)'
+              : 'clamp(190px, min(48dvh, 62vw, calc(100dvh - 300px)), 560px)',
+          }}
+        >
+          <StageCanvas sharedRef={stageSharedRef} />
+        </div>
+      </section>
 
-          {/* RIGHT-SIDE VERTICAL LIVE TUG-OF-WAR TRACK (Zero Center Occlusion) */}
-          <TugOfWarTrack sharedRef={tugTrackSharedRef} />
-        </>
-      )}
+      {/* BOTTOM PLAYER PAD ZONE (Blue / Right Team) */}
+      <div className="relative z-10 flex-1 min-h-0 w-full flex items-center justify-center bg-[#122447]">
+        <PlayerPad
+          player="bottom"
+          rotated={false}
+          isPressed={hud.bottomPressed}
+          isBlockedFlash={hud.bottomBlockedFlash}
+          cpm={hud.bottomCpm}
+          leadText={bottomLeadText}
+          isLeading={hud.lead.leader === 'bottom'}
+          isLosingHard={hud.displayPosition > 18}
+          validTaps={hud.bottomTaps}
+          blockedTaps={hud.bottomBlocked}
+          territoryPct={hud.lead.bottomTerritoryPct}
+          isPlaying={hud.phase === 'playing'}
+          isCountdown={hud.phase === 'countdown'}
+          preStartSec={hud.preStartSec}
+          winner={winnerForPads}
+          onPadPointerDown={onPadPointerDown}
+          onPadPointerUp={onPadPointerUp}
+        />
+      </div>
 
-      {/* Non-blocking energetic GO! flash on referee starting whistle */}
+      {/* Bottom Kid-Safe Non-Clickable Edge Guard (protects Home / Back gestures) */}
+      <div className="edge-guard-frame edge-guard-bottom" aria-hidden="true">
+        <span className="text-[10px] tracking-widest text-[#d4c8e8]/75 font-pixel">
+          ▼ 安全護框 · 手指請放藍框內 ▼
+        </span>
+      </div>
+
+      {/* Non-blocking energetic GO! flash on starter pistol BANG */}
       {goFlashKey > 0 && hud.phase === 'playing' && (
         <div
           key={goFlashKey}
           className="fixed inset-0 z-30 flex items-center justify-center pointer-events-none"
           aria-hidden="true"
         >
-          <div className="animate-go-burst font-display text-6xl sm:text-7xl font-extrabold tracking-tight text-white drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)]">
-            開戰！
+          <div className="animate-go-burst font-pixel text-5xl sm:text-7xl font-bold tracking-wider text-[#ffe14d] drop-shadow-[4px_4px_0_#16121e]">
+            開拉！！
           </div>
         </div>
       )}
@@ -636,11 +762,13 @@ export default function App() {
         <TitleOverlay
           settings={hud.settings}
           sessionScore={hud.sessionScore}
+          faceToFace={faceToFace}
           muted={muted}
           fullscreenSupported={fullscreenSupported}
           isFullscreen={isFullscreen}
           onChangeDuration={handleChangeDuration}
           onToggleKo={handleToggleKo}
+          onToggleFaceToFace={handleToggleFaceToFace}
           onToggleMute={handleToggleMute}
           onToggleFullscreen={handleToggleFullscreen}
           onResetSession={handleResetSession}
@@ -661,8 +789,8 @@ export default function App() {
         />
       )}
 
-      {/* Post-Match Analytics & Winner Modal */}
-      {hud.phase === 'gameover' && hud.result && (
+      {/* Post-Match Analytics & Winner Modal (shown after 1.6s finale animation) */}
+      {hud.phase === 'gameover' && hud.result && resultsVisible && (
         <ResultsModal
           result={hud.result}
           sessionScore={hud.sessionScore}
