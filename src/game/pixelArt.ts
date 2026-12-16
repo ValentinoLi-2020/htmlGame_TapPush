@@ -192,9 +192,9 @@ function fist(ctx: Ctx, x: number, y: number): void {
 
 export type EyeKind =
   | 'ready' // ( ｀・ω・´ )
-  | 'angry' // ( ◣皿◢ )
+  | 'angry' // ( ◣皿◢ ) crisp white triangle
   | 'squeeze' // ( ＞皿＜ )
-  | 'fever' // flaming triangle eyes
+  | 'fever' // blazing flame triangle eyes
   | 'blocked' // ( °_° ; )
   | 'tears' // ( T Д T )
   | 'shock' // ( △ Д △ )
@@ -203,15 +203,18 @@ export type EyeKind =
   | 'happy' // ( ≧▽≦ )
   | 'caret' // ( ^▽^ )
   | 'sad' // ( ; _ ; )
-  | 'tired'; // ( - _ - )
+  | 'tired' // ( - _ - )
+  | 'refCute'; // cute shiny chibi referee eyes
 
 export type MouthKind = 'omega' | 'grit' | 'open' | 'happy' | 'flat' | 'small' | 'shout' | 'whistle';
 
 const EYES: Record<EyeKind, readonly string[]> = {
   ready: ['kk...', '..kk.', '.....', '.kk..', '.kk..'],
-  angry: ['.....', 'k....', 'kk...', 'kwkk.', 'kkkkk'],
+  // Crisp high-contrast Kunio-kun white triangle eye with bold slanted brow + focused pupil
+  angry: ['kk...', 'kwkk.', 'kwwkk', 'kwwkk', '.kkkk'],
   squeeze: ['.....', 'kk...', '..kk.', 'kk...', '.....'],
-  fever: ['k....', 'kk...', 'kyk..', 'kyyk.', 'kkkkk'],
+  // Blazing flame triangle eye: red-gold rim + bright white-hot core + slanted brow
+  fever: ['kr...', 'kykk.', 'kywyk', 'kryrk', '.kkkk'],
   blocked: ['.....', '.kkk.', '.kwk.', '.kkk.', '.....'],
   tears: ['.....', 'kkkkk', '..k..', '..k..', '.....'],
   shock: ['..k..', '.kwk.', '.kwk.', 'kwkwk', 'kkkkk'],
@@ -221,6 +224,8 @@ const EYES: Record<EyeKind, readonly string[]> = {
   caret: ['.....', '.....', '.kk..', 'k..k.', '.....'],
   sad: ['.....', '.....', '.kk..', '.....', '.b...'],
   tired: ['.....', '.....', '.....', 'kkkk.', '.....'],
+  // Cute round shiny Q-version eyes with white catchlight
+  refCute: ['.....', '.kkk.', '.kwkk', '.kkkk', '..kk.'],
 };
 
 const MOUTHS: Record<MouthKind, readonly string[]> = {
@@ -239,6 +244,7 @@ const FACE_COLORS: Record<string, string> = {
   w: PAL.white,
   y: PAL.feverHot,
   o: PAL.fever,
+  r: PAL.anger,
   b: PAL.tear,
   m: PAL.mouth,
   t: PAL.tongue,
@@ -621,7 +627,7 @@ export function drawAvatar(ctx: Ctx, team: PlayerId, eye: EyeKind, mouth: MouthK
 }
 
 /* ----------------------------------------------------------------------------
- * Referee (front-facing, stocky P.E. teacher with mustache)
+ * Referee (cute Q-version chibi sports-day referee with sports cap & rosy cheeks)
  * ------------------------------------------------------------------------- */
 
 export type RefereePose = 'hips' | 'gunUp' | 'bang' | 'whistle' | 'point' | 'cross';
@@ -637,7 +643,15 @@ export interface RefereeSpec {
   sweat?: boolean;
 }
 
-const MUSTACHE = ['.kkkkkk.', 'kkk..kkk'];
+const REF_CAP = [
+  '.....kkkkkkkk.....',
+  '...kkwwwwwwwwkk...',
+  '..kwwwwryyrwwwwk..',
+  '.kwwwwwwwwwwwwwwk.',
+  'kkkkkkkkkkkkkkkkkk',
+  'kbbbbbbbbbbbbbbbbk',
+  '.kkkkkkkkkkkkkkkk.',
+];
 const GUN_UP = ['.kk.', 'kssk', 'kssk', 'kssk', 'kgsk', 'kkkk', '.kk.'];
 const FLASH = [
   '...y...',
@@ -652,42 +666,47 @@ const FLASH = [
 export function drawReferee(ctx: Ctx, r: RefereeSpec): void {
   const x = Math.round(r.x);
   const gy = r.gy;
-  const hipY = gy - 7;
-  const shirtTop = hipY - 13;
+  // Gentle playful Q-version idle bounce
+  const bob = r.pose === 'hips' || r.pose === 'point' ? Math.round(Math.abs(Math.sin(r.t * 4.5)) * 1) : 0;
+  const hipY = gy - 6 - bob;
+  const shirtTop = hipY - 10;
   const headX = x - 8;
   const headY = shirtTop - 14;
 
-  px(ctx, x - 8, gy, 17, 1, 'rgba(40,16,8,0.35)');
+  px(ctx, x - 7, gy, 15, 1, 'rgba(40,16,8,0.35)');
 
-  // Legs & shoes
-  limb(ctx, x - 3, hipY, x - 4, gy - 2, PAL.skinShade, 2);
-  limb(ctx, x + 3, hipY, x + 4, gy - 2, PAL.skin, 2);
-  px(ctx, x - 7, gy - 3, 5, 3, PAL.ink);
-  px(ctx, x + 3, gy - 3, 5, 3, PAL.ink);
-  px(ctx, x - 6, gy - 3, 2, 1, PAL.white);
-  px(ctx, x + 5, gy - 3, 2, 1, PAL.white);
+  // Cute stubby Q-version legs & white sneakers
+  limb(ctx, x - 3, hipY, x - 3, gy - 2, PAL.skinShade, 2);
+  limb(ctx, x + 3, hipY, x + 3, gy - 2, PAL.skin, 2);
+  px(ctx, x - 6, gy - 3, 5, 3, PAL.ink);
+  px(ctx, x + 2, gy - 3, 5, 3, PAL.ink);
+  px(ctx, x - 5, gy - 2, 3, 1, PAL.white);
+  px(ctx, x + 3, gy - 2, 3, 1, PAL.white);
 
-  // Shorts
-  box(ctx, x - 7, hipY - 3, 15, 5, PAL.hairBlack);
+  // Cute navy shorts
+  box(ctx, x - 6, hipY - 3, 13, 5, '#2b334f');
 
-  // Striped shirt (stocky)
-  px(ctx, x - 8, shirtTop, 17, 11, PAL.ink);
-  for (let c = 0; c < 15; c++) {
-    px(ctx, x - 7 + c, shirtTop + 1, 1, 9, c % 3 === 1 ? PAL.ink : PAL.white);
+  // Compact Q-version striped referee shirt (13px wide, cuter proportions)
+  px(ctx, x - 6, shirtTop, 13, 9, PAL.ink);
+  for (let c = 0; c < 11; c++) {
+    px(ctx, x - 5 + c, shirtTop + 1, 1, 7, c % 3 === 1 ? PAL.ink : PAL.white);
   }
   px(ctx, x - 2, shirtTop + 1, 5, 1, PAL.ink); // collar
-  // whistle string
+  // Cute red whistle lanyard
   px(ctx, x - 1, shirtTop + 2, 1, 3, PAL.mouth);
-  if (r.pose !== 'whistle') px(ctx, x - 2, shirtTop + 5, 3, 2, PAL.steel);
+  px(ctx, x + 1, shirtTop + 2, 1, 3, PAL.mouth);
+  if (r.pose !== 'whistle' && r.pose !== 'point') {
+    px(ctx, x - 1, shirtTop + 4, 3, 2, PAL.gold);
+  }
 
   // Arms by pose
-  const lsx = x - 8;
-  const rsx = x + 8;
+  const lsx = x - 6;
+  const rsx = x + 6;
   const sy = shirtTop + 2;
   const hipHandY = hipY - 2;
   const armHips = (side: -1 | 1) => {
     const sx = side < 0 ? lsx : rsx;
-    limb2(ctx, sx, sy, sx + side * 4, sy + 4, x + side * 6, hipHandY, PAL.skin, 2);
+    limb2(ctx, sx, sy, sx + side * 4, sy + 3, x + side * 5, hipHandY, PAL.skin, 2);
   };
 
   if (r.pose === 'hips' || r.pose === 'whistle') {
@@ -695,8 +714,8 @@ export function drawReferee(ctx: Ctx, r: RefereeSpec): void {
     armHips(1);
   } else if (r.pose === 'gunUp' || r.pose === 'bang') {
     armHips(-1);
-    const hx = rsx + 2;
-    const hy = headY - 6;
+    const hx = rsx + 3;
+    const hy = headY - 5;
     limb(ctx, rsx, sy, hx, hy, PAL.skin, 2);
     pattern(ctx, hx - 2, hy - 7, GUN_UP, { k: PAL.ink, s: PAL.steel, g: PAL.steelDark });
     fist(ctx, hx, hy);
@@ -710,8 +729,8 @@ export function drawReferee(ctx: Ctx, r: RefereeSpec): void {
     limb(ctx, sx, sy, hx, sy - 1, PAL.skin, 2);
     fist(ctx, hx, sy - 1);
     px(ctx, hx + d * 2 - (d < 0 ? 2 : 0), sy - 2, 3, 2, PAL.ink);
-    px(ctx, hx + d * 2 - (d < 0 ? 1 : 0), sy - 2 + 0, 1, 1, PAL.skin);
-    // flag arm
+    px(ctx, hx + d * 2 - (d < 0 ? 1 : 0), sy - 2, 1, 1, PAL.skin);
+    // Victory flag arm
     const osx = d < 0 ? rsx : lsx;
     const fhx = osx - d * 4;
     const fhy = headY - 3;
@@ -723,31 +742,67 @@ export function drawReferee(ctx: Ctx, r: RefereeSpec): void {
     px(ctx, fx + 1, fhy - 11 + wave, 6, 4, r.flagColor);
     fist(ctx, fhx, fhy);
   } else if (r.pose === 'cross') {
-    limb(ctx, lsx, sy, x + 5, sy + 5, PAL.skin, 2);
-    limb(ctx, rsx, sy, x - 5, sy + 5, PAL.skinShade, 2);
-    fist(ctx, x + 5, sy + 5);
-    fist(ctx, x - 5, sy + 5);
+    limb(ctx, lsx, sy, x + 4, sy + 4, PAL.skin, 2);
+    limb(ctx, rsx, sy, x - 4, sy + 4, PAL.skinShade, 2);
+    fist(ctx, x + 4, sy + 4);
+    fist(ctx, x - 4, sy + 4);
   }
 
-  // Head
-  drawHair(ctx, headX, headY, 'crew', PAL.hairBlack, 1);
+  // Big cute round Q-version head
   headShape(ctx, headX, headY, 16, 15, PAL.skin);
-  pattern(ctx, headX - 1, headY - 4, HAIR.crew.slice(0, 5), { k: PAL.ink, h: PAL.hairBlack });
+  // Cute side hair tufts under the cap
+  px(ctx, headX + 1, headY + 3, 2, 2, PAL.hairBrown);
+  px(ctx, headX + 13, headY + 3, 2, 2, PAL.hairBrown);
+  // Cute white-and-navy sports referee cap with red/gold star badge
+  pattern(ctx, headX - 1, headY - 4, REF_CAP, {
+    k: PAL.ink,
+    w: PAL.white,
+    b: '#2b334f',
+    r: TEAM.top.main,
+    y: PAL.gold,
+  });
+
+  // Kid-friendly Q-version expressions per referee state
+  const refEye: EyeKind =
+    r.pose === 'point'
+      ? 'caret'
+      : r.pose === 'bang'
+        ? 'happy'
+        : r.pose === 'whistle'
+          ? 'squeeze'
+          : r.pose === 'gunUp'
+            ? 'angry' // cute focused white triangle eyes right before firing!
+            : r.pose === 'cross'
+              ? 'blocked'
+              : 'refCute';
+
+  const refMouth: MouthKind =
+    r.pose === 'whistle' || r.pose === 'point'
+      ? 'whistle'
+      : r.pose === 'bang'
+        ? 'happy'
+        : r.pose === 'gunUp'
+          ? 'small'
+          : r.pose === 'cross'
+            ? 'flat'
+            : 'omega';
+
   drawFace(ctx, headX, headY, 16, 0, {
-    eye: r.pose === 'cross' ? 'tired' : 'angry',
-    mouth: r.pose === 'whistle' || r.pose === 'point' ? 'whistle' : 'flat',
+    eye: refEye,
+    mouth: refMouth,
+    blush: true,
     lookX: r.lookX,
   });
-  pattern(ctx, headX + 4 + Math.round(r.lookX), headY + 9, MUSTACHE, { k: PAL.ink });
+
   if (r.pose === 'whistle' || r.pose === 'point') {
-    // whistle sound waves
+    // Playful whistle sound waves
     const on = Math.floor(r.t * 10) % 2 === 0;
     if (on) {
       pattern(ctx, headX + 17, headY + 7, ['k.', '.k', '.k', 'k.'], { k: PAL.ink });
       pattern(ctx, headX - 3, headY + 7, ['.k', 'k.', 'k.', '.k'], { k: PAL.ink });
     }
   }
-  if (r.sweat) {
+  if (r.sweat || r.pose === 'cross') {
     pattern(ctx, headX + 15, headY + 4, SWEAT, { b: PAL.tear });
   }
 }
