@@ -4,6 +4,8 @@ import {
   TEAM,
   drawAthlete,
   drawCheerleader,
+  drawMudBubbles,
+  drawMudPit,
   drawReferee,
   makeRng,
   outlinedText,
@@ -212,7 +214,7 @@ function renderBackground(
   }
 
   // Horizontal subtle chalk track border near bottom
-  px(ctx, 0, Math.min(H - 3, gy + 8), W, 1, 'rgba(255,255,255,0.45)');
+  px(ctx, 0, Math.min(H - 3, gy + 12), W, 1, 'rgba(255,255,255,0.45)');
 
   // 7. Chalk victory lines (dashed) + center line
   const lineTop = groundTop + 2;
@@ -225,22 +227,8 @@ function renderBackground(
     px(ctx, cx + winOff - 1, y, 2, 2, '#9ec5ff');
   }
 
-  // 8. Center mud puddle (comical target pit!)
-  const mw = 24;
-  const mh = 8;
-  const mx = cx - Math.floor(mw / 2);
-  const my = gy - 2;
-  // Dark mud rim
-  px(ctx, mx + 4, my, mw - 8, mh, PAL.mudDark);
-  px(ctx, mx + 2, my + 1, mw - 4, mh - 2, PAL.mudDark);
-  px(ctx, mx, my + 2, mw, mh - 4, PAL.mudDark);
-  // Main mud fill
-  px(ctx, mx + 4, my + 1, mw - 8, mh - 2, PAL.mud);
-  px(ctx, mx + 2, my + 2, mw - 4, mh - 4, PAL.mud);
-  px(ctx, mx + 1, my + 3, mw - 2, mh - 6, PAL.mud);
-  // Glossy mud highlights
-  px(ctx, mx + 6, my + 2, 5, 1, PAL.mudLight);
-  px(ctx, mx + 14, my + 4, 4, 1, PAL.mudLight);
+  // 8. Center mud pit (unmistakable deep wet bubbling mud hole!)
+  drawMudPit(ctx, cx, gy, W < 240);
 }
 
 /** Draw puffy pixel cloud. */
@@ -702,8 +690,9 @@ export function StageCanvas({ sharedRef }: StageCanvasProps) {
       bctx.clearRect(0, 0, W, H);
       bctx.translate(sx, sy);
 
-      // 1. Static background
+      // 1. Static background + live bubbling center mud pit
       bctx.drawImage(bgBuf, 0, 0);
+      drawMudBubbles(bctx, cx, gy, compact, clock);
 
       // 2. Drifting pixel clouds & corner bunting
       const c1 = ((clock * 2.2) % (W + 30)) - 20;
@@ -917,6 +906,15 @@ export function StageCanvas({ sharedRef }: StageCanvasProps) {
       // Draw all athlete bodies first
       for (const spec of athleteSpecs) {
         drawAthlete(bctx, spec, 'body');
+      }
+      if (finaleDropped && (st.winner === 'top' || st.winner === 'bottom')) {
+        const fWin: 1 | -1 = st.winner === 'top' ? 1 : -1;
+        const rip = Math.floor(clock * 8) % 2;
+        const mudCx = cx + fWin * 8;
+        px(bctx, mudCx - 10, gy - 1, 20, 3, PAL.mudDark);
+        px(bctx, mudCx - 8, gy, 16, 2, PAL.mud);
+        px(bctx, mudCx - 6 - rip, gy, 4, 1, '#b87e49');
+        px(bctx, mudCx + 3 + rip, gy + 1, 4, 1, '#fff3d6');
       }
 
       // 6. Rope (taut during play; drops slackly onto the ground after finale drop)

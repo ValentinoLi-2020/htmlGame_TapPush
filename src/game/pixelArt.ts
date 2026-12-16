@@ -204,7 +204,7 @@ export type EyeKind =
   | 'caret' // ( ^▽^ )
   | 'sad' // ( ; _ ; )
   | 'tired' // ( - _ - )
-  | 'refCute'; // cute shiny chibi referee eyes
+  | 'refKind'; // friendly senior teacher arched-brow bean eyes
 
 export type MouthKind = 'omega' | 'grit' | 'open' | 'happy' | 'flat' | 'small' | 'shout' | 'whistle';
 
@@ -224,8 +224,8 @@ const EYES: Record<EyeKind, readonly string[]> = {
   caret: ['.....', '.....', '.kk..', 'k..k.', '.....'],
   sad: ['.....', '.....', '.kk..', '.....', '.b...'],
   tired: ['.....', '.....', '.....', 'kkkk.', '.....'],
-  // Cute round shiny Q-version eyes with white catchlight
-  refCute: ['.....', '.kkk.', '.kwkk', '.kkkk', '..kk.'],
+  // Kindly senior teacher: friendly arched silver-gray brow + crisp 2x2 black bean eye
+  refKind: ['.ddd.', 'd....', '..kk.', '..kk.', '.....'],
 };
 
 const MOUTHS: Record<MouthKind, readonly string[]> = {
@@ -250,6 +250,7 @@ const FACE_COLORS: Record<string, string> = {
   t: PAL.tongue,
   s: PAL.steel,
   g: PAL.steelDark,
+  d: '#75687a',
   p: PAL.blush,
 };
 
@@ -647,14 +648,14 @@ export interface RefereeSpec {
   sweat?: boolean;
 }
 
-const REF_CAP = [
-  '.....kkkkkkkk.....',
-  '...kkwwwwwwwwkk...',
-  '..kwwwwryyrwwwwk..',
-  '.kwwwwwwwwwwwwwwk.',
-  'kkkkkkkkkkkkkkkkkk',
-  'kbbbbbbbbbbbbbbbbk',
-  '.kkkkkkkkkkkkkkkk.',
+const REF_HAIR = [
+  '....kkkkkkkkkk....',
+  '..kkllllllllllkk..',
+  '.kllllllslllllllk.',
+  '.klllsslllssllllk.',
+  '.klss........sslk.',
+  '.ks............sk.',
+  '.ks............sk.',
 ];
 const TEACHER_STACHE = ['.mm..mm.', 'm......m'];
 const GUN_UP = ['.kk.', 'kssk', 'kssk', 'kssk', 'kgsk', 'kkkk', '.kk.'];
@@ -753,18 +754,12 @@ export function drawReferee(ctx: Ctx, r: RefereeSpec): void {
     fist(ctx, x - 4, sy + 4);
   }
 
-  // Big cute round Q-version head
+  // Big cute round Q-version head with fluffy silver-gray hair (no cap)
   headShape(ctx, headX, headY, 16, 15, PAL.skin);
-  // Warm silver-gray side tufts under the cap (kindly senior P.E. teacher)
-  px(ctx, headX + 1, headY + 3, 2, 2, '#8c8999');
-  px(ctx, headX + 13, headY + 3, 2, 2, '#8c8999');
-  // Cute white-and-navy sports referee cap with red/gold star badge
-  pattern(ctx, headX - 1, headY - 4, REF_CAP, {
+  pattern(ctx, headX - 1, headY - 4, REF_HAIR, {
     k: PAL.ink,
-    w: PAL.white,
-    b: '#2b334f',
-    r: TEAM.top.main,
-    y: PAL.gold,
+    l: '#d4d8e6',
+    s: '#9397ab',
   });
 
   // Kid-friendly Q-version expressions per referee state (KO point expression preserved intact)
@@ -779,7 +774,7 @@ export function drawReferee(ctx: Ctx, r: RefereeSpec): void {
             ? 'angry'
             : r.pose === 'cross'
               ? 'blocked'
-              : 'refCute';
+              : 'refKind';
 
   const refMouth: MouthKind =
     r.pose === 'whistle' || r.pose === 'point'
@@ -1016,4 +1011,87 @@ export function outlinedText(ctx: Ctx, x: number, y: number, text: string, fill:
   }
   ctx.fillStyle = fill;
   ctx.fillText(text, Math.round(x), Math.round(y));
+}
+
+/* ----------------------------------------------------------------------------
+ * Center Mud Pit (recessed sunken earthen lip, deep wet mud, splashes & bubbles)
+ * ------------------------------------------------------------------------- */
+
+/** Static sunken mud pit drawn onto the offscreen background buffer. */
+export function drawMudPit(ctx: Ctx, cx: number, gy: number, compact: boolean): void {
+  const mw = compact ? 28 : 38;
+  const mh = 14;
+  const mx = cx - Math.floor(mw / 2);
+  const my = gy - 4;
+
+  // Raised sun-baked clay rim lip along bottom edge (gives dug-in depth)
+  px(ctx, mx + 2, my + mh, mw - 4, 1, '#e59a66');
+  px(ctx, mx + 4, my + mh - 1, mw - 8, 1, '#e59a66');
+
+  // Crisp dark outer silhouette
+  px(ctx, mx + 5, my, mw - 10, mh, PAL.ink);
+  px(ctx, mx + 2, my + 1, mw - 4, mh - 2, PAL.ink);
+  px(ctx, mx + 1, my + 2, mw - 2, mh - 4, PAL.ink);
+  px(ctx, mx, my + 4, mw, mh - 8, PAL.ink);
+
+  // Recessed dark pit earthen bank (visible top 2px wall dropping into the pit)
+  px(ctx, mx + 5, my + 1, mw - 10, mh - 2, '#331c0f');
+  px(ctx, mx + 2, my + 2, mw - 4, mh - 4, '#331c0f');
+  px(ctx, mx + 1, my + 4, mw - 2, mh - 8, '#331c0f');
+
+  // Deep wet dark-chocolate mud surface starting 2px below the top rim
+  px(ctx, mx + 5, my + 3, mw - 10, mh - 4, '#4d2c17');
+  px(ctx, mx + 2, my + 3, mw - 4, mh - 5, '#4d2c17');
+  px(ctx, mx + 1, my + 4, mw - 2, mh - 7, '#4d2c17');
+
+  // Swirling thick muddy pool layers
+  px(ctx, mx + 5, my + 4, mw - 10, mh - 6, '#694022');
+  px(ctx, mx + 7, my + 5, mw - 14, mh - 8, '#7d4d2a');
+
+  // Viscous glossy mud highlights (warm caramel + cream specular glints, unmistakably thick mud)
+  px(ctx, mx + 6, my + 5, 7, 1, '#b87e49');
+  px(ctx, mx + 7, my + 5, 2, 1, '#fff3d6');
+  px(ctx, mx + mw - 13, my + 8, 6, 1, '#b87e49');
+  px(ctx, mx + mw - 11, my + 8, 2, 1, '#fff3d6');
+  px(ctx, mx + Math.floor(mw / 2) - 3, my + 4, 5, 1, '#9e6839');
+  px(ctx, mx + Math.floor(mw / 2) - 1, my + 7, 4, 1, '#4d2c17');
+
+  // Scattered mud splatter globs outside the pit edge on the red clay track
+  px(ctx, mx - 4, my + 5, 2, 1, PAL.mudDark);
+  px(ctx, mx - 3, my + 10, 3, 2, PAL.mud);
+  px(ctx, mx + mw + 2, my + 4, 2, 2, PAL.mudDark);
+  px(ctx, mx + mw + 4, my + 9, 2, 1, PAL.mud);
+  px(ctx, mx + 6, my + mh + 1, 3, 1, PAL.mudDark);
+  px(ctx, mx + mw - 9, my + mh + 2, 2, 1, PAL.mud);
+}
+
+/** Animated comical popping mud bubbles inside the center mud pit. */
+export function drawMudBubbles(ctx: Ctx, cx: number, gy: number, compact: boolean, t: number): void {
+  const bubbles = [
+    { dx: compact ? -6 : -9, dy: 2, p: 0.0 },
+    { dx: 2, dy: 5, p: 0.35 },
+    { dx: compact ? 7 : 10, dy: 1, p: 0.68 },
+  ];
+  for (const b of bubbles) {
+    const bx = Math.round(cx + b.dx);
+    const by = Math.round(gy + b.dy);
+    const u = (t * 0.56 + b.p) % 1;
+    if (u < 0.35) {
+      // Small rising mud dome
+      px(ctx, bx - 1, by - 1, 3, 2, PAL.ink);
+      px(ctx, bx - 1, by, 3, 1, '#9e6839');
+      px(ctx, bx, by - 1, 1, 1, '#fff3d6');
+    } else if (u < 0.60) {
+      // Swollen mud bubble
+      px(ctx, bx - 2, by - 2, 5, 3, PAL.ink);
+      px(ctx, bx - 1, by - 1, 3, 2, '#9e6839');
+      px(ctx, bx - 1, by - 1, 2, 1, '#fff3d6');
+    } else if (u < 0.82) {
+      // Popped ripple + tiny mud droplets
+      px(ctx, bx - 3, by, 2, 1, '#c9935b');
+      px(ctx, bx + 2, by, 2, 1, '#c9935b');
+      px(ctx, bx - 2, by - 3, 1, 1, PAL.mudLight);
+      px(ctx, bx + 2, by - 2, 1, 1, PAL.mudDark);
+    }
+  }
 }
