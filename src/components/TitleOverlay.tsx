@@ -81,7 +81,7 @@ export function TitleOverlay({
                   data-testid="app-version"
                   className="font-mono-num text-xs px-1.5 py-0.5 bg-[#16121e] text-[#ffe14d] shrink-0"
                 >
-                  v2.0
+                  v2.5
                 </span>
               </div>
               <p className="text-xs text-[#4b3f5e] mt-0.5 truncate">

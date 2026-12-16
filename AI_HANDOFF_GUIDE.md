@@ -1,6 +1,6 @@
-# 熱血拔河對決（極限推力對決 · Tap Push Duel v2.0）— AI Model Context & Optimization Guide
+# 熱血拔河對決（極限推力對決 · Tap Push Duel v2.5）— AI Model Context & Optimization Guide
 
-> 本文件專為後續接手的 AI 編碼模型或開發者撰寫，整理了 v2.0 16-bit 熱血高校像素運動會版的架構、不可破壞的核心規則（特別是單鍵釋放鎖定與防誤觸安全護框）、數學公式、字體授權與測試指令。
+> 本文件專為後續接手的 AI 編碼模型或開發者撰寫，整理了 v2.5 16-bit 熱血高校像素運動會版的架構、不可破壞的核心規則（特別是單鍵釋放鎖定與防誤觸安全護框）、數學公式、字體授權與測試指令。
 
 ---
 
@@ -30,7 +30,7 @@ npx tsx --test src/game/engine.test.ts  # 執行核心邏輯單元測試
 
 ```text
 /
-├── index.html                   # 觸控 viewport 設定（禁縮放）、v2.0 metadata
+├── index.html                   # 觸控 viewport 設定（禁縮放）、v2.5 metadata
 ├── AI_HANDOFF_GUIDE.md          # 本份 AI 交接與優化指南
 ├── src/
 │   ├── assets/fonts/
@@ -49,7 +49,7 @@ npx tsx --test src/game/engine.test.ts  # 執行核心邏輯單元測試
 │       ├── ArenaCanvas.tsx      # 透明像素特效覆蓋層（方形衝擊波、像素火花、最後 10 秒警戒框）
 │       ├── PlayerPad.tsx        # 上／下方像素按板（內縮安全間距、即時表情像素頭像、隊伍方向箭頭、CPM/領先數據）
 │       ├── CenterHud.tsx        # 緊湊像素計分條（位於主舞台正上方，零遮擋裁判與氣泡框）
-│       ├── TitleOverlay.tsx     # v2.0 標題設定頁（時間、對坐雙人模式、泥坑 KO、小朋友顏文字玩法卡）
+│       ├── TitleOverlay.tsx     # v2.5 標題設定頁（時間、對坐雙人模式、泥坑 KO、小朋友顏文字玩法卡）
 │       ├── PauseModal.tsx       # 像素暫停選單
 │       └── ResultsModal.tsx     # 賽後結算（獲勝/落敗顏文字與像素頭像、平均/最高手速、折線圖、視角翻轉）
 ```
