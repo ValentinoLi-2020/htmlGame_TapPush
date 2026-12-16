@@ -262,6 +262,7 @@ export interface FaceOptions {
   mouth: MouthKind;
   blush?: boolean;
   lookX?: number; // -1..1 eye shift (referee follows the rope)
+  mouthYOffset?: number;
 }
 
 /** Draw kaomoji face inside a head whose top-left is (hx, hy), width hw. */
@@ -282,7 +283,7 @@ export function drawFace(ctx: Ctx, hx: number, hy: number, hw: number, f: number
   const mouth = MOUTHS[opt.mouth];
   const mw = mouth[0].length;
   const mcx = hx + Math.round(hw / 2) + shift;
-  const my = opt.mouth === 'flat' ? hy + 11 : opt.mouth === 'omega' ? hy + 10 : hy + 10;
+  const my = (opt.mouth === 'flat' ? hy + 11 : hy + 10) + (opt.mouthYOffset ?? 0);
   pattern(ctx, mcx - Math.floor(mw / 2), my, mouth, FACE_COLORS);
 
   if (opt.eye === 'tears') {
@@ -434,18 +435,19 @@ function athleteGeom(a: AthleteSpec): AthleteGeom {
     const hipX = x;
     const hipY = a.gy - 8 - lift;
     const topCx = hipX;
+    const armHigh = lift > 3 ? 2 : 0;
     return {
       hipX,
       hipY,
       topCx,
       headX: topCx - 8,
       headY: hipY - 11 - 14,
-      frontShoulder: [topCx + 4, hipY - 9],
-      backShoulder: [topCx - 4, hipY - 9],
-      frontHand: [topCx + 7, hipY - 25 - (lift > 3 ? 2 : 0)],
-      backHand: [topCx - 7, hipY - 25 - (lift > 3 ? 0 : 2)],
-      frontFoot: [x + 3, a.gy - 1 - lift + (lift > 2 ? 2 : 0)],
-      backFoot: [x - 3, a.gy - 1 - lift + (lift > 2 ? 2 : 0)],
+      frontShoulder: [topCx + 5, hipY - 9],
+      backShoulder: [topCx - 6, hipY - 9],
+      frontHand: [topCx + 9, hipY - 24 - armHigh],
+      backHand: [topCx - 10, hipY - 24 - armHigh],
+      frontFoot: [x + 4, a.gy - 1 - lift + (lift > 2 ? 2 : 0)],
+      backFoot: [x - 4, a.gy - 1 - lift + (lift > 2 ? 2 : 0)],
     };
   }
 
@@ -532,25 +534,27 @@ export function drawAthlete(ctx: Ctx, a: AthleteSpec, layer: 'body' | 'arms'): v
     px(ctx, a.x - 5, a.gy, 11, 1, 'rgba(40,16,8,0.25)');
   }
 
-  // Back arm (behind torso)
-  if (onRope) {
-    limb(ctx, g.backShoulder[0], g.backShoulder[1], g.backHand[0], g.backHand[1], PAL.skinShade, 2);
+  // Arms behind torso/head for free poses; symmetrical V-raise for jump so neither arm blocks the face
+  if (a.pose === 'jump') {
+    const elbowY = g.hipY - 15;
+    limb2(ctx, g.backShoulder[0], g.backShoulder[1], g.topCx - 9, elbowY, g.backHand[0], g.backHand[1], PAL.skin, 2);
+    limb2(ctx, g.frontShoulder[0], g.frontShoulder[1], g.topCx + 8, elbowY, g.frontHand[0], g.frontHand[1], PAL.skin, 2);
+    fist(ctx, g.backHand[0], g.backHand[1]);
+    fist(ctx, g.frontHand[0], g.frontHand[1]);
   } else {
     limb(ctx, g.backShoulder[0], g.backShoulder[1], g.backHand[0], g.backHand[1], PAL.skinShade, 2);
-    fist(ctx, g.backHand[0], g.backHand[1]);
+    if (!onRope) {
+      fist(ctx, g.backHand[0], g.backHand[1]);
+    }
   }
 
-  // Legs + shoes
-  const hipL = g.hipX - a.f * 2;
-  const hipR = g.hipX + a.f * 2;
-  limb(ctx, hipL, g.hipY, g.backFoot[0], g.backFoot[1] - 2, PAL.skinShade, 2);
-  shoe(ctx, g.backFoot[0], g.backFoot[1], a.f, team.main);
-  if (a.pose === 'sit') {
-    limb(ctx, hipR, g.hipY, g.frontFoot[0], g.frontFoot[1] - 2, PAL.skin, 2);
-  } else {
-    limb(ctx, hipR, g.hipY, g.frontFoot[0], g.frontFoot[1] - 2, PAL.skin, 2);
-  }
-  shoe(ctx, g.frontFoot[0], g.frontFoot[1], a.f, team.main);
+  // Legs + shoes (keep left/right uncrossed on symmetric forward jump)
+  const hipL = a.pose === 'jump' ? g.hipX - 2 : g.hipX - a.f * 2;
+  const hipR = a.pose === 'jump' ? g.hipX + 2 : g.hipX + a.f * 2;
+  limb(ctx, hipL, g.hipY, g.backFoot[0], g.backFoot[1] - 2, a.pose === 'jump' ? PAL.skin : PAL.skinShade, 2);
+  shoe(ctx, g.backFoot[0], g.backFoot[1], a.pose === 'jump' ? -1 : a.f, team.main);
+  limb(ctx, hipR, g.hipY, g.frontFoot[0], g.frontFoot[1] - 2, PAL.skin, 2);
+  shoe(ctx, g.frontFoot[0], g.frontFoot[1], a.pose === 'jump' ? 1 : a.f, team.main);
 
   torso(ctx, g, a, team.main, team.dark);
 
@@ -560,7 +564,7 @@ export function drawAthlete(ctx: Ctx, a: AthleteSpec, layer: 'body' | 'arms'): v
   // re-draw hair cap rows over the head top so the silhouette reads clearly
   pattern(ctx, g.headX - 1, g.headY - 4, HAIR[a.hair].slice(0, 6), { k: PAL.ink, h: a.hairColor }, a.f < 0);
   drawHeadband(ctx, g.headX, g.headY, a.f, a.t, a.lean);
-  drawFace(ctx, g.headX, g.headY, 16, a.f, {
+  drawFace(ctx, g.headX, g.headY, 16, a.pose === 'jump' ? 0 : a.f, {
     eye: a.eye,
     mouth: a.mouth,
     blush: a.eye !== 'tears' && a.eye !== 'spiral' && a.eye !== 'cross',
@@ -603,8 +607,8 @@ export function drawAthlete(ctx: Ctx, a: AthleteSpec, layer: 'body' | 'arms'): v
     }
   }
 
-  if (!onRope) {
-    // Front arm for free poses (jump: fists up, sit: propping on ground)
+  if (a.pose === 'sit') {
+    // Front arm for sitting pose (propping on ground)
     limb(ctx, g.frontShoulder[0], g.frontShoulder[1], g.frontHand[0], g.frontHand[1], PAL.skin, 2);
     fist(ctx, g.frontHand[0], g.frontHand[1]);
   }
@@ -652,6 +656,7 @@ const REF_CAP = [
   'kbbbbbbbbbbbbbbbbk',
   '.kkkkkkkkkkkkkkkk.',
 ];
+const TEACHER_STACHE = ['.mm..mm.', 'm......m'];
 const GUN_UP = ['.kk.', 'kssk', 'kssk', 'kssk', 'kgsk', 'kkkk', '.kk.'];
 const FLASH = [
   '...y...',
@@ -750,9 +755,9 @@ export function drawReferee(ctx: Ctx, r: RefereeSpec): void {
 
   // Big cute round Q-version head
   headShape(ctx, headX, headY, 16, 15, PAL.skin);
-  // Cute side hair tufts under the cap
-  px(ctx, headX + 1, headY + 3, 2, 2, PAL.hairBrown);
-  px(ctx, headX + 13, headY + 3, 2, 2, PAL.hairBrown);
+  // Warm silver-gray side tufts under the cap (kindly senior P.E. teacher)
+  px(ctx, headX + 1, headY + 3, 2, 2, '#8c8999');
+  px(ctx, headX + 13, headY + 3, 2, 2, '#8c8999');
   // Cute white-and-navy sports referee cap with red/gold star badge
   pattern(ctx, headX - 1, headY - 4, REF_CAP, {
     k: PAL.ink,
@@ -762,7 +767,7 @@ export function drawReferee(ctx: Ctx, r: RefereeSpec): void {
     y: PAL.gold,
   });
 
-  // Kid-friendly Q-version expressions per referee state
+  // Kid-friendly Q-version expressions per referee state (KO point expression preserved intact)
   const refEye: EyeKind =
     r.pose === 'point'
       ? 'caret'
@@ -771,7 +776,7 @@ export function drawReferee(ctx: Ctx, r: RefereeSpec): void {
         : r.pose === 'whistle'
           ? 'squeeze'
           : r.pose === 'gunUp'
-            ? 'angry' // cute focused white triangle eyes right before firing!
+            ? 'angry'
             : r.pose === 'cross'
               ? 'blocked'
               : 'refCute';
@@ -781,18 +786,24 @@ export function drawReferee(ctx: Ctx, r: RefereeSpec): void {
       ? 'whistle'
       : r.pose === 'bang'
         ? 'happy'
-        : r.pose === 'gunUp'
-          ? 'small'
-          : r.pose === 'cross'
-            ? 'flat'
-            : 'omega';
+        : 'flat';
+
+  const showTeacherStache = r.pose === 'hips' || r.pose === 'gunUp' || r.pose === 'cross';
 
   drawFace(ctx, headX, headY, 16, 0, {
     eye: refEye,
     mouth: refMouth,
     blush: true,
     lookX: r.lookX,
+    // Keep 1px skin separation between the twin mustache wings (hy+10..11) and the flat mouth line (hy+12)
+    mouthYOffset: showTeacherStache ? 1 : 0,
   });
+
+  if (showTeacherStache) {
+    pattern(ctx, headX + 4 + Math.round(r.lookX), headY + 10, TEACHER_STACHE, {
+      m: '#75687a',
+    });
+  }
 
   if (r.pose === 'whistle' || r.pose === 'point') {
     // Playful whistle sound waves
@@ -811,7 +822,17 @@ export function drawReferee(ctx: Ctx, r: RefereeSpec): void {
  * Cheerleader (sailor uniform, pom-poms)
  * ------------------------------------------------------------------------- */
 
-export type CheerMood = 'idle' | 'happy' | 'excited' | 'sad';
+export type CheerMood = 'idle' | 'happy' | 'excited' | 'panic' | 'sad';
+
+const PANIC_BANG = [
+  '.kkk.kkk.',
+  'krrk.krrk',
+  'kryk.kryk',
+  'krrk.krrk',
+  '.kkk.kkk.',
+  'kyyk.kyyk',
+  '.kk...kk.',
+];
 
 export function drawCheerleader(
   ctx: Ctx,
@@ -823,18 +844,37 @@ export function drawCheerleader(
   phaseOffset: number,
 ): void {
   const c = TEAM[team];
-  const spd = mood === 'excited' ? 14 : mood === 'happy' ? 9 : mood === 'idle' ? 4 : 0;
-  const amp = mood === 'excited' ? 5 : mood === 'happy' ? 3 : mood === 'idle' ? 1 : 0;
+  const spd =
+    mood === 'panic'
+      ? 20
+      : mood === 'excited'
+        ? 14
+        : mood === 'happy'
+          ? 9
+          : mood === 'idle'
+            ? 4
+            : 0;
+  const amp =
+    mood === 'panic'
+      ? 4
+      : mood === 'excited'
+        ? 5
+        : mood === 'happy'
+          ? 3
+          : mood === 'idle'
+            ? 1
+            : 0;
   const cyc = Math.sin((t + phaseOffset) * spd);
   const bounce = -Math.round(Math.abs(cyc) * amp);
-  const bx = Math.round(x);
+  const shakeX = mood === 'panic' ? Math.round(Math.sin(t * 34)) : 0;
+  const bx = Math.round(x) + shakeX;
   const by = gy + bounce;
   const hipY = by - 6;
   const topY = hipY - 10;
   const headX = bx - 7;
   const headY = topY - 13;
 
-  px(ctx, bx - 5, gy, 11, 1, 'rgba(40,16,8,0.3)');
+  px(ctx, Math.round(x) - 5, gy, 11, 1, 'rgba(40,16,8,0.3)');
 
   // legs
   limb(ctx, bx - 2, hipY, bx - 3, by - 2, PAL.skin, 1);
@@ -858,16 +898,36 @@ export function drawCheerleader(
 
   // arms + pom-poms
   const up = mood === 'sad' ? false : cyc > 0;
-  const lHand: [number, number] =
-    mood === 'sad' ? [bx - 8, topY + 8] : up ? [bx - 9, topY - 9] : [bx - 9, topY - 2];
-  const rHand: [number, number] =
-    mood === 'sad' ? [bx + 8, topY + 8] : up ? [bx + 9, topY - 2] : [bx + 9, topY - 9];
+  let lHand: [number, number];
+  let rHand: [number, number];
+  if (mood === 'sad') {
+    lHand = [bx - 8, topY + 8];
+    rHand = [bx + 8, topY + 8];
+  } else if (mood === 'panic') {
+    lHand = [bx - 9, topY - (up ? 10 : 5)];
+    rHand = [bx + 9, topY - (up ? 5 : 10)];
+  } else {
+    lHand = up ? [bx - 9, topY - 9] : [bx - 9, topY - 2];
+    rHand = up ? [bx + 9, topY - 2] : [bx + 9, topY - 9];
+  }
   limb(ctx, bx - 5, topY + 2, lHand[0], lHand[1], PAL.skin, 1);
   limb(ctx, bx + 5, topY + 2, rHand[0], rHand[1], PAL.skin, 1);
   const pom = ['.kkkkk.', 'kpPpPpk', 'kPpPpPk', 'kpPpPpk', '.kkkkk.'];
   const pomC = { k: PAL.ink, p: c.main, P: c.light };
   pattern(ctx, lHand[0] - 3, lHand[1] - 2, pom, pomC);
   pattern(ctx, rHand[0] - 3, rHand[1] - 2, pom, pomC);
+
+  if (mood === 'panic') {
+    // High-contrast gold + dark-tipped speed lines on both frantic pom-poms
+    px(ctx, lHand[0] - 4, lHand[1] - 4, 2, 1, PAL.feverHot);
+    px(ctx, lHand[0] - 5, lHand[1] - 4, 1, 1, PAL.ink);
+    px(ctx, rHand[0] + 3, rHand[1] - 4, 2, 1, PAL.feverHot);
+    px(ctx, rHand[0] + 5, rHand[1] - 4, 1, 1, PAL.ink);
+  } else if (mood === 'excited') {
+    const sparkOn = Math.floor(t * 10) % 2 === 0;
+    const sp = sparkOn ? lHand : rHand;
+    pattern(ctx, sp[0] - 1, sp[1] - 7, STAR, { y: PAL.gold });
+  }
 
   // long hair behind head
   px(ctx, headX - 1, headY + 3, 16, 12, PAL.ink);
@@ -882,10 +942,22 @@ export function drawCheerleader(
   pattern(ctx, headX + 9, headY - 3, ['kk.kk', 'kbkbk', 'kk.kk'], { k: PAL.ink, b: c.main });
 
   drawFace(ctx, headX, headY - 1, 14, 0, {
-    eye: mood === 'sad' ? 'sad' : 'caret',
-    mouth: mood === 'sad' ? 'flat' : 'happy',
+    eye: mood === 'sad' ? 'sad' : mood === 'panic' ? 'squeeze' : 'caret',
+    mouth: mood === 'sad' ? 'flat' : mood === 'panic' ? 'open' : 'happy',
     blush: true,
   });
+
+  if (mood === 'panic') {
+    const sb = Math.floor(t * 9) % 2;
+    pattern(ctx, headX - 4, headY + 4 + sb, SWEAT, { b: PAL.tear });
+    pattern(ctx, headX + 16, headY + 4 + (1 - sb), SWEAT, { b: PAL.tear });
+    const bangY = headY - 12 - (Math.floor(t * 12) % 2);
+    pattern(ctx, headX + 2, bangY, PANIC_BANG, {
+      k: PAL.ink,
+      y: PAL.feverHot,
+      r: PAL.anger,
+    });
+  }
 }
 
 /* ----------------------------------------------------------------------------

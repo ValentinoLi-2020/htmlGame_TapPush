@@ -727,7 +727,7 @@ export function StageCanvas({ sharedRef }: StageCanvasProps) {
         if (st.phase === 'playing') {
           const advantage = team === 'top' ? st.displayPosition : -st.displayPosition;
           if (st.teams[team].cpm >= 220 || advantage >= 20) return 'excited';
-          if (advantage <= -24) return 'sad';
+          if (advantage <= -18) return 'panic';
           if (st.teams[team].pressed || advantage > 0) return 'happy';
         }
         return 'idle';
@@ -825,6 +825,8 @@ export function StageCanvas({ sharedRef }: StageCanvasProps) {
             sweat = true;
           } else if (st.winner === m.team) {
             if (finaleDropped) {
+              if (m.slot === 'front') ax += f * 3;
+              if (compact && m.slot === 'back') ax -= f * 2;
               pose = 'jump';
               jump = Math.abs(Math.sin((elapsedEnd - 0.35) * 8.5 + idx * 0.9));
               eye = 'happy';
